@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dellivery · Rescue desk</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="logo"><i>»</i>Dellivery <span>Rescue</span></div>
+      <nav id="nav"></nav>
+      <div class="right">
+        <span id="mode"></span
+        ><select id="who" aria-label="Demo operator">
+          <option>Aisha</option>
+          <option>Kavya</option>
+          <option>Rohit</option>
+          <option>Fatima</option>
+        </select>
+      </div>
+    </header>
+    <main>
+      <section id="title"></section>
+      <section id="metrics"></section>
+      <div id="filters">
+        <input
+          id="q"
+          placeholder="Search AWB or brand"
+          aria-label="Search"
+        /><select id="filter">
+          <option>All cases</option>
+          <option>My cases</option>
+          <option>Review</option>
+          <option>Human</option>
+          <option>Open</option>
+          <option>Resolved</option>
+          <option>Disputes</option>
+          <option>Muted</option></select
+        ><select id="language">
+          <option>All languages</option>
+          <option>en</option>
+          <option>hinglish</option>
+          <option>hi</option>
+          <option>ta</option></select
+        ><select id="reason">
+          <option>All reasons</option>
+        </select>
+      </div>
+      <section id="workspace">
+        <aside id="queue"></aside>
+        <article id="chat"></article>
+        <aside id="context"></aside>
+      </section>
+      <section id="lead"></section>
+    </main>
+    <dialog id="phone">
+      <div id="top"></div>
+      <div id="thread"></div>
+      <div id="choices"></div>
+      <form id="message">
+        <input
+          placeholder="Type a message…"
+          required
+          maxlength="1500"
+          aria-label="Customer message"
+        /><button>Send</button>
+      </form>
+    </dialog>
+    <div id="toast" hidden></div>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

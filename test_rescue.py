@@ -1,0 +1,169 @@
+import datetime as dt
+from unittest.mock import Mock
+import requests, pytest
+import agent, tms, app
+
+DAY = dt.date(2026, 10, 14)
+
+
+@pytest.fixture
+def case():
+    return agent.new(
+        dict(
+            awb="TEST1234",
+            brand="Test",
+            reason_code="CUSTOMER_NOT_REACHABLE",
+            customer={},
+            attempt_no=1,
+            address=dict(line1="123, Test St", city="Test", pincode="560038"),
+            cod_amount=125,
+            courier_remark="",
+        )
+    )
+
+
+def turn(c, x, t=None):
+    agent.respond(c, x, t, day=DAY)
+
+
+def test_correction(case):
+    turn(case, "Tomorrow morning")
+    turn(case, "Yes but evening")
+    assert not case["jobs"] and case["plan"]["slot"] == "evening"
+    turn(case, "Yes")
+    turn(case, "Yes")
+    assert len(case["jobs"]) == 1 and case["jobs"][0]["done"]
+
+
+def test_sunday(case):
+    turn(case, "Sunday evening")
+    assert not case["confirm"]
+    turn(case, "Friday")
+    assert case["confirm"] and case["plan"] == dict(date="2026-10-16", slot="evening")
+
+
+def test_mixed(case):
+    turn(case, "Pay online, tomorrow evening, flat 302 near SBI ATM")
+    turn(case, "yes")
+    assert [j["path"] for j in case["jobs"]] == ["address", "payment-mode", "reattempt"]
+
+
+def test_upi(case):
+    turn(case, "UPI chalega?")
+    assert not case["confirm"] and case["events"][-1]["phrase"] == "upi"
+
+
+def test_negation(case):
+    turn(case, "I want to return it")
+    turn(case, "Don't return it")
+    turn(case, "yes")
+    assert not case["jobs"]
+
+
+def test_wrong_number(case):
+    turn(case, "Wrong number")
+    assert case["status"] == "Review" and not case["jobs"]
+
+
+def test_takeover_stop(case):
+    case["status"] = "Human"
+    turn(case, "Friday evening")
+    assert case["events"][-1]["role"] == "customer"
+    turn(case, "STOP")
+    n = len(case["events"])
+    turn(case, "yes")
+    agent.tick(case, case["last"] + 8000)
+    assert len(case["events"]) == n and case["jobs"][0]["path"] == "opt-out"
+
+
+def test_reminder(case):
+    for sec in [3600, 3601, 5000, 7200]:
+        agent.tick(case, case["last"] + sec)
+    assert (
+        sum(e.get("phrase") == "remind" for e in case["events"]) == 1
+        and case["status"] == "Review"
+    )
+
+
+def test_lost_response(case, monkeypatch):
+    client = tms.TMS("fake")
+    keys = []
+    effects = set()
+
+    def request(method, url, **kwargs):
+        response = Mock(status_code=200)
+        if method == "POST":
+            k = kwargs["headers"]["Idempotency-Key"]
+            keys.append(k)
+            effects.add(k)
+            if len(keys) == 1:
+                raise requests.Timeout()
+        response.json.return_value = {"status": "NDR"}
+        return response
+
+    monkeypatch.setattr(tms.requests, "request", request)
+    monkeypatch.setattr(tms, "throttle", lambda tenant: None)
+    monkeypatch.setattr(tms.time, "sleep", lambda _: None)
+    turn(case, "Tomorrow evening", client)
+    turn(case, "yes", client)
+    assert len(keys) == 2 and len(effects) == 1 and case["status"] == "Resolved"
+
+
+def test_lost_all_responses(case):
+    client = Mock()
+    client.shipment.side_effect = [
+        {"status": "NDR"},
+        {"next_attempt": dict(date="2026-10-15", slot="evening")},
+    ]
+    client.write.side_effect = tms.Uncertain()
+    turn(case, "tomorrow evening", client)
+    turn(case, "yes", client)
+    assert case["outcome"] == "reattempt"
+
+
+def test_pagination():
+    t = tms.TMS("fake")
+    t.call = Mock(
+        side_effect=[{"data": [1], "next_page": 3}, {"data": [2], "next_page": None}]
+    )
+    assert list(t.feed()) == [[1], [2]] and "page=3" in t.call.call_args.args[0]
+
+
+def test_stale_and_pause(case, monkeypatch, tmp_path):
+    monkeypatch.setattr(tms, "DB", str(tmp_path / "isolated.db"))
+    with tms.connect() as db:
+        db.executescript(
+            "create table cases(id text primary key,tenant text,awb text,state text,unique(tenant,awb)); create table muted(tenant text,recipient text,primary key(tenant,recipient));"
+        )
+    monkeypatch.delenv("OPS_PASSWORD", raising=False)
+    cid = app.start(case["shipment"], app.tenant)
+    endpoint = "/api/cases/" + cid
+    client = app.app.test_client()
+
+    def post(op, **kw):
+        return client.post(endpoint, json=dict(op=op, **kw))
+
+    assert post("claim").status_code == 200
+    assert post("claim", user="Rohit").status_code == 409
+    assert post("customer", rev=0, text="yes").status_code == 409
+    assert (
+        post("customer", rev=1, text="hello").json["events"][-1]["role"] == "customer"
+    )
+    assert post("reply", text="Thanks").json["events"][-1]["role"] == "operator"
+
+
+def test_return_is_not_scheduling_consent(case):
+    turn(case, "Tomorrow morning")
+    turn(case, "return it")
+    assert case["plan"] == {"rto": True} and case["jobs"] == []
+    turn(case, "yes")
+    assert case["outcome"] == "rto"
+
+
+def test_existing_proposal(case):
+    s = case["shipment"]
+    s.update(
+        reason_code="FUTURE_DELIVERY_REQUESTED",
+        courier_remark=agent.dates(agent.today())[-1] + " evening",
+    )
+    assert agent.new(s)["confirm"]

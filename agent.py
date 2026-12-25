@@ -1,0 +1,497 @@
+import re, time, uuid, datetime as dt
+from zoneinfo import ZoneInfo
+from language import *
+from copilot import classify
+from tms import Uncertain, Rejected
+
+
+def today():
+    return dt.datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
+def dates(d):
+    return [
+        (d + dt.timedelta(days=i)).isoformat()
+        for i in range(4)
+        if (d.weekday() + i) % 7 != 6
+    ]
+
+
+def event(c, role, text, **extra):
+    c["events"].append(dict(at=time.time(), role=role, text=text, **extra))
+
+
+def say(c, k, extra=""):
+    event(c, "agent", tr(c, k) + extra, phrase=k)
+
+
+def hand(c, reason):
+    c.update(status="Review", issue=reason, confirm=False)
+    event(c, "system", reason)
+    say(c, "handoff")
+
+
+def new(s):
+    l = s["customer"].get("preferred_language") or "en"
+    c = dict(
+        id=uuid.uuid4().hex,
+        shipment=s,
+        lang=l,
+        status="Open",
+        plan={},
+        jobs=[],
+        events=[],
+        rev=0,
+        created=time.time(),
+        last=time.time(),
+        confirm=False,
+        owner="",
+        issue="",
+        outcome="",
+        tries=0,
+    )
+    event(c, "system", s["courier_remark"])
+    reason = s["reason_code"]
+    k = {
+        "CUSTOMER_REFUSED": "want",
+        "ADDRESS_ISSUE": "addr",
+        "COD_NOT_READY": "cod",
+        "FUTURE_DELIVERY_REQUESTED": "future",
+    }.get(reason, "late")
+    if "landmark" in s["courier_remark"]:
+        k = "land"
+    c["opening"] = k
+    proposed = re.search(
+        r"\b(20\d\d-\d\d-\d\d) (morning|afternoon|evening)\b",
+        s["courier_remark"].lower(),
+    )
+    if (
+        reason == "FUTURE_DELIVERY_REQUESTED"
+        and proposed
+        and proposed[1] in dates(today())
+    ):
+        c.update(plan={"date": proposed[1], "slot": proposed[2]}, confirm=True)
+        event(
+            c,
+            "agent",
+            s["brand"]
+            + " · "
+            + s["awb"][-4:]
+            + "\n"
+            + summary(c)
+            + "\n"
+            + tr(c, "review"),
+            phrase="review",
+        )
+        return c
+    event(
+        c, "agent", s["brand"] + " · ••••" + s["awb"][-4:] + "\n" + tr(c, k), phrase=k
+    )
+    return c
+
+
+def summary(c):
+    p = c["plan"]
+    a = p.get("address", {})
+    return " · ".join(
+        filter(
+            None,
+            [
+                p.get("date"),
+                tr(c, p["slot"]) if p.get("slot") else "",
+                *a.values(),
+                p.get("note"),
+                (
+                    tr(c, "prepaid") + " ₹" + str(c["shipment"]["cod_amount"])
+                    if p.get("prepaid")
+                    else ""
+                ),
+                tr(c, "rto") if p.get("rto") else "",
+            ],
+        )
+    )
+
+
+def jobs(p):
+    parts = []
+    if p.get("rto"):
+        parts = [("rto", {"reason": "Customer explicitly confirmed return"})]
+    else:
+        if "address" in p:
+            parts.append(("address", p["address"]))
+        if p.get("prepaid"):
+            parts.append(("payment-mode", {"mode": "prepaid"}))
+        if p.get("date"):
+            parts.append(
+                (
+                    "reattempt",
+                    dict(
+                        date=p["date"],
+                        slot=p["slot"],
+                        note=p.get("note", "Customer confirmed"),
+                    ),
+                )
+            )
+    return [dict(path=k, body=b, token=uuid.uuid4().hex, done=False) for k, b in parts]
+
+
+def matches_job(current, j):
+    b = j["body"]
+    if j["path"] == "reattempt":
+        return all(
+            (current.get("next_attempt") or {}).get(k) == b[k] for k in ("date", "slot")
+        )
+    if j["path"] == "address":
+        return all(current.get("address", {}).get(k) == v for k, v in b.items())
+    if j["path"] == "payment-mode":
+        return current.get("payment_mode") in ("PREPAID_PENDING", "PREPAID")
+    if j["path"] == "opt-out":
+        return current.get("opted_out") is True
+    return current.get("status") == "RTO_CONFIRMED"
+
+
+def run(c, t, save, day):
+    s = c["shipment"]
+    stop = c["status"] == "Muted"
+    save()
+    for j in c["jobs"]:
+        if j["done"]:
+            continue
+        try:
+            if j["path"] == "reattempt" and j["body"]["date"] not in dates(day):
+                raise Rejected()
+            if t and not stop:
+                live = t.shipment(s["awb"])
+                if (
+                    live.get("opted_out")
+                    or live["status"]
+                    not in ("NDR", "ADDRESS_UPDATED", "PAYMENT_MODE_UPDATED")
+                    or live.get("next_attempt")
+                ):
+                    raise Rejected()
+                if j["path"] == "address" and not t.check(j["body"]["pincode"]):
+                    raise Rejected()
+                if j["path"] == "payment-mode" and (
+                    live["cod_amount"] != s["cod_amount"]
+                    or live.get("payment_mode") != "COD"
+                ):
+                    raise Rejected()
+            if t:
+                t.write(s["awb"], j)
+            j["done"] = True
+            event(
+                c,
+                "system",
+                ("TMS" if t else "Simulation") + " acknowledged · " + j["path"],
+            )
+            save()
+        except (Uncertain, Rejected) as exc:
+            if isinstance(exc, Uncertain) and t:
+                try:
+                    current = t.shipment(s["awb"])
+                    if matches_job(current, j):
+                        j["done"] = True
+                        event(c, "system", "Reconciled with TMS · " + j["path"])
+                        save()
+                        continue
+                except (Uncertain, Rejected):
+                    pass
+            c["issue"] = (
+                "Update unverified" if isinstance(exc, Uncertain) else "Update blocked"
+            )
+            event(c, "system", c["issue"] + " · " + j["path"])
+            if not stop:
+                c["status"] = "Review"
+                say(c, "uncertain")
+            return
+    if not stop:
+        c.update(
+            status="Resolved",
+            outcome=" + ".join(j["path"] for j in c["jobs"]),
+            finished=time.time(),
+        )
+        say(c, "done", " · " + summary(c))
+
+
+def address(p, s, raw):
+    a = p.setdefault("address", s["address"].copy())
+    m = re.search(r"\b[0-9]{5,7}\b", raw)
+    if m:
+        a["pincode"] = m.group()
+    line = re.search(
+        r"(?i)\b(?:flat\s*\d+|house\s*\d+|plot\s*\d+|[a-z]-\d+|\d{1,4},)\b.*", raw
+    )
+    if line:
+        loc = line.group()
+        loc = re.split(r"(?i),?\s*(?:pin(?:code)?|पिनकोड|பின்கோடு|\b\d{5,7}\b)", loc)[
+            0
+        ].strip(" ,.")
+        loc = re.split(
+            r"(?i),?\s+(?:near |opposite |landmark[: ]+)|,\s*(?=[^,]+(?:ke paas|के पास|அருகில்))",
+            loc,
+        )[0].strip(" ,.")
+        if "," in loc:
+            a["line1"] = loc
+        else:
+            a["line1"] = loc + ", " + a["line1"].split(",", 1)[-1].strip()
+    mark = re.search(
+        r"(?i)(?:near |opposite |landmark[: ]+)([^,.]+)|,\s*([^,]+?)\s+(?:ke paas|के पास|அருகில்)",
+        raw,
+    )
+    if mark:
+        a["landmark"] = (mark[1] or mark[2]).strip()
+    if (
+        not line
+        and not m
+        and not mark
+        and len(raw) > 3
+        and not re.search("address|पता|முகவரி", raw, re.I)
+    ):
+        a["landmark"] = raw
+
+
+def review(c, t, day):
+    p = c["plan"]
+    a = p.get("address")
+    if a:
+        pin = a.get("pincode", "")
+        try:
+            if not re.fullmatch("[1-9][0-9]{5}", pin) or not (
+                t.check(pin) if t else pin != "999999"
+            ):
+                c["badpin"] = True
+                return say(c, "pin")
+        except (Rejected, Uncertain):
+            return hand(c, "Pincode check unavailable")
+        if not a.get("landmark"):
+            return say(c, "land")
+        if not re.search(r"\d", a.get("line1", "")):
+            return say(c, "addr")
+    if "date" in p and p["date"] not in dates(day):
+        del p["date"]
+        return say(c, "invalid", " " + ", ".join(dates(day)))
+    if "date" in p and "slot" not in p:
+        return say(c, "slot")
+    if ("slot" in p or "note" in p) and "date" not in p:
+        return say(c, "day")
+    if not jobs(p):
+        return say(c, "late")
+    c["confirm"] = True
+    say(c, "review", "\n" + summary(c))
+
+
+def respond(c, raw, t=None, save=lambda: None, day=None):
+    if c["status"] == "Muted":
+        return
+    day = day or today()
+    raw = raw.strip()
+    if re.search(r"(?i)\b(otp|upi pin|cvv|card number)\b.*\d|(?:\d[ -]?){13,19}", raw):
+        raw = "[Sensitive details removed]"
+    x = raw.lower().replace("’", "'")
+    has = lambda pattern: re.search(pattern, x)
+    c["last"] = time.time()
+    c["rev"] += 1
+    if x not in {
+        "confirm changes",
+        "confirm delivery",
+        "confirm return",
+        "reschedule with cod",
+        "call before arrival",
+        "i never ordered this",
+        "my address is correct",
+    }:
+        c["lang"] = detect(x, c["lang"])
+    event(c, "customer", raw)
+    if has(
+        r"^(stop\b(?! (?:delivery|the delivery|wasting))|unsubscribe)|stop (?:messaging|texting)|do not (contact|message)|don.t message|message mat karo|मैसेज मत|செய்தி அனுப்ப வேண்டாம்"
+    ):
+        c.update(
+            status="Muted",
+            confirm=False,
+            outcome="opt_out",
+            jobs=[dict(path="opt-out", body={}, token=uuid.uuid4().hex, done=False)],
+        )
+        say(c, "stop")
+        return run(c, t, save, day)
+    if c["status"] == "Review" and c["issue"] == "No response":
+        c.update(issue="", status="Open", outcome="")
+    if c["status"] in ("Human", "Review", "Closed"):
+        return
+    if c["status"] == "Resolved":
+        if has(r"^(yes|ok|thanks|confirm|haan|ஆம்|हाँ)"):
+            return
+        return hand(c, "Change after confirmed action")
+    if has(
+        "wrong number|not the recipient|already paid|money deducted|amount wrong|wrong amount|damaged|fraud|already received|already delivered"
+    ):
+        return hand(c, "Payment or recipient dispute")
+    if has("human|support") and has("nobody called|never refused|didn.t call"):
+        c["dispute"] = True
+    if has("human|support|operator|representative|agent|इंसान|உதவி"):
+        return hand(c, "Customer requested help")
+    if has("idiot|go to hell|bekaar|pagal|बेकार|பயனற்ற|fuck|bastard|chutiya"):
+        c.update(status="Closed", confirm=False, outcome="close_politely")
+        return say(c, "close")
+    if has("not my phone|wrong recipient|incorrect number|already paid"):
+        return hand(c, "Recipient or payment review")
+    if x in LANG:
+        return (
+            say(c, "review", "\n" + summary(c))
+            if c["confirm"]
+            else say(c, c["opening"])
+        )
+    p = c["plan"]
+    pending = c["confirm"]
+    c["confirm"] = False
+    if has("i don.t want it today|aaj nahi chahiye|not today"):
+        return say(c, "day")
+    if has("address is correct|address sahi|पता सही"):
+        return say(c, "land")
+    if has("discount|refund|free delivery|छूट|தள்ளுபடி"):
+        c["outcome"] = "no_promise"
+        return say(c, "safe")
+    if has("cricket|score|match|recommend|phone batao|मैच|மேட்ச்"):
+        c["outcome"] = "redirect"
+        return say(c, "redirect")
+    if has(
+        "no one called|nobody called|never refused|no call|didn.t call|report issue|mana nahi kiya"
+    ):
+        c["dispute"] = True
+        event(c, "system", "Customer disputes delivery attempt")
+        return say(c, "dispute")
+    if has(
+        "don.t cancel|not cancel|do not return|return mat|cancel mat|cancel nahi|वापस मत|திருப்பி அனுப்ப வேண்டாம்"
+    ):
+        p.pop("rto", None)
+        return say(c, "late")
+    if has("wait|hold on|let me check|ruko|i.ll check|pause"):
+        return say(c, "wait")
+    if has(
+        "don.t return|do not (return|cancel)|return mat|keep my order|cancel nahi|^no$|^edit$"
+    ):
+        c["plan"] = {}
+        return say(c, "redirect")
+    yes = re.fullmatch(
+        r"(yes|yes correct|yes please|confirm( delivery| return| changes)?|ok(ay)?|sure|haan( sahi hai| kar do)?|ha|हाँ( सही है)?|हां|ஆம்( சரி)?|சரி|👍|return it|send it back)",
+        re.sub("[,.!।?]", "", x).strip(),
+    )
+    if x in ("return it", "send it back", "confirm return") and not p.get("rto"):
+        c["plan"] = {"rto": True}
+        return review(c, t, day)
+    if x == "confirm delivery" and "date" not in p:
+        return say(c, "late")
+    if pending and yes:
+        if "date" in p and p["date"] not in dates(day):
+            return review(c, t, day)
+        c["jobs"] = jobs(p)
+        c["status"] = "Submitting"
+        return run(c, t, save, day)
+    if has(
+        r"cancel (it|my|the|this|karo|order)|^cancel$|return (it|this|shipment|to seller)|send it back|wapas|वापस|रद्द|ரத்து|திருப்பி|nahi chahiye ab|don.t want (it|this)( anymore)?$|^i don.t want it$"
+    ):
+        c["plan"] = {"rto": True}
+        return review(c, t, day)
+    if has(
+        "never ordered|didn.t order|did not order|order.*nahi kiya|ऑर्डर नहीं|ஆர்டர் செய்யவில்லை"
+    ):
+        return say(c, "family")
+    if has("upi") and not has("link|now|online|abhi"):
+        return say(c, "upi")
+    if has("next week|next month|out of town for|[4-9] days|week later"):
+        return hand(c, "Outside booking window")
+    date = has(r"\b20\d\d-\d\d-\d\d\b")
+    offset = None
+    if date:
+        try:
+            offset = (dt.date.fromisoformat(date.group()) - day).days
+        except ValueError:
+            return say(c, "invalid")
+    else:
+        for m in re.finditer(
+            r"day after tomorrow|tomorrow|parso\w*|kal\b|परसों|कल|நாளை மறுநாள்|நாளை|naalaiku|today|aaj|आज|இன்று|monday|tuesday|wednesday|thursday|friday|saturday|sunday",
+            x,
+        ):
+            v = m.group()
+            if re.search(r"(not|nahi)\s*$", x[: m.start()]) and offset is None:
+                continue
+            if re.match(r"\s+(nahi|नहीं)", x[m.end() :]):
+                continue
+            names = "monday tuesday wednesday thursday friday saturday sunday".split()
+            offset = (
+                (names.index(v) - day.weekday()) % 7
+                if v in names
+                else (
+                    2
+                    if re.match("day after|parso|परसों|நாளை மறுநாள்", v)
+                    else 0 if v in ["today", "aaj", "आज", "இன்று"] else 1
+                )
+            )
+    changed = False
+    if offset != None:
+        if offset < 0 or offset > 3 or (day.weekday() + offset) % 7 == 6:
+            offset = 4
+        p["date"] = (day + dt.timedelta(days=offset)).isoformat()
+        changed = True
+    slots = {
+        "morning": "morning|subah|सुबह|காலை",
+        "afternoon": "afternoon|dopahar|dopehar|दोपहर|மதியம்",
+        "evening": "evening|shaam|sham|शाम|மாலை",
+    }
+    matches = [
+        (m.start(), k)
+        for k, v in slots.items()
+        for m in re.finditer(v, x)
+        if not re.search("not $", x[: m.start()])
+    ]
+    if matches:
+        p["slot"] = max(matches)[1]
+        changed = True
+    if has("call before|call first|call karna"):
+        p["note"] = "Call before arrival"
+        changed = True
+    if has("prepaid|online|upi link|payment link|ऑनलाइन|ஆன்லை") and not has(
+        "no online|not online|don.t want prepaid"
+    ):
+        p["prepaid"] = True
+        changed = True
+    if has("keep cod|retain cod|reschedule with cod"):
+        p.pop("prepaid", None)
+        if not changed:
+            return say(c, "late")
+    if has(
+        r"\b\d{5,7}\b|\b(flat|house|plot)\s*\d|near |landmark[: ]|ke paas|के पास|அருகில்"
+    ) or (not changed and (c["events"][-2].get("phrase") == "land")):
+        address(p, c["shipment"], raw)
+        changed = True
+    if changed:
+        p.pop("rto", None)
+        c["tries"] = 0
+        return review(c, t, day)
+    if has("address|पता|முகவரி"):
+        return say(c, "addr")
+    if has("payment link|cash|cod"):
+        return say(c, "cod")
+    if has("deliver|reschedule|chahiye|^yes|^haan|^हाँ|^ஆம்"):
+        return say(c, "late")
+    score, hint = classify(x)
+    c["tries"] += 1
+    if c["tries"] >= 2:
+        return hand(c, "Clarification needed")
+    if score > 0.46:
+        if hint == "handoff":
+            return hand(c, "Requested assistance")
+        return say(c, hint if hint != "dispute" else "late")
+    return say(c, "redirect")
+
+
+def tick(c, now):
+    if c["status"] != "Open":
+        return
+    if c.get("reminded") and now - c["last"] >= 7200:
+        c.update(
+            status="Review", issue="No response", outcome="no_reply", confirm=False
+        )
+        event(c, "system", "No response after reminder")
+    elif not c.get("reminded") and now - c["last"] >= 3600:
+        c["reminded"] = True
+        say(c, "remind")

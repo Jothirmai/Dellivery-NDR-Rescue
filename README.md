@@ -1,0 +1,50 @@
+# Dellivery NDR Rescue
+
+A single-process Python pilot with a multilingual conversation engine, web chat, SQLite action journal and live operations desk. [Discovery and success measures](docs/discovery.md).
+
+## Run locally
+
+Use Python 3.12 with time zone data. No credentials needed for the 12 synthetic demo cases.
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
+
+Open http://localhost:8000. Search for **8135**, open **Customer chat**, choose a slot, then confirm. Open **Timeline** to see the result. For takeover, claim the Wakefit dispute and send a customer message. The agent stays silent. Add a private note, insert a translated reply or resume automation. Switch to **Team lead** for workload and outcomes. The operator selector demonstrates ownership. It is not authentication.
+
+## Sandbox and test hooks
+
+The hosted [TMS](https://d2fx6o52qv8n2b.cloudfront.net/) issues separate sandbox keys via POST /v1/sandbox/tenants. Inject secrets with your host's secret store. Never commit the dataset or local database.
+
+| Variable | Behavior |
+|---|---|
+| TMS_KEY | Optional. Poll all open NDR pages for this tenant instead of seeding the simulation. Customer actions modify that sandbox. |
+| OPS_PASSWORD | HTTP Basic password for the desk, required with TMS_KEY. Use a TLS proxy and restrict access. |
+| ENABLE_EVAL | Set to 1 to enable both exact evaluation endpoints. Off by default. |
+| HOST, PORT | Defaults 127.0.0.1 and 8000 |
+| DB | SQLite path, defaults to rescue.db. Use a writable persistent volume. |
+
+POST /api/eval/conversations accepts a JSON object containing awb and tms_api_key. POST /api/eval/conversations/{id}/messages accepts text. Responses include conversation_id and messages with text. Each evaluator key gets a separate namespace from the desk, even when the same AWB exists. Repeating the start call reattaches to the persisted case. Keys remain in process memory, so repeat start after restart. Use a fresh tenant for a fresh assessment. Gate network access to the test hooks to trusted evaluators.
+
+The client shares a rolling 30 requests/minute limit by key, follows next_page, backs off on 5xx and observes Retry-After. The server serializes case modifications, saves each job and idempotency token before submission, reuses the token on retry and checks shipment state after exhausted retries. Interrupted submissions go to review. Multi-action changes run address, payment mode and re-attempt in sequence. Partial results remain in the timeline. No automatic rollback.
+
+## Evaluation
+
+```sh
+pip install pytest
+python -m pytest -q
+python evaluate.py /path/to/dellivery_pack_v1.1.zip
+```
+
+The labeled replay uses Wednesday 14 October 2026 IST to avoid Sunday conflicts, a simplified local pincode check, simulated writes and an accelerated clock. It compares action labels, requested day and slot, address fields and rejection of malformed pins. This is a development set, not a held-out benchmark or a measure of conversational quality. The tests also inject lost acknowledgements and verify one logical effect.
+
+## Pilot boundaries
+
+- Local multilingual character-trigram similarity suggests phrases and fallback intents. Rules handle extraction, safety, dates, consent and actions. No external LLM receives customer data. This first pass can miss paraphrases and complex mixed intents. Exact times, arbitrary new destinations and uncommon address formats require operator verification.
+- Pretranslated reply templates work offline. Optional free-form translation uses locally installed Argos Translate and matching language packs. Unsupported pairs show a fallback. Free-form Hinglish has no pack integration.
+- No production WhatsApp gateway. Customer chat is a simulation inside the operator desk. The customer preview hides internal notes visually and shares the operator session. Never expose it as a standalone customer portal. The web console polls every four seconds. The no-response worker reminds after one hour and queues after two hours.
+- Local DB contains customer content. Use sandbox data only. The demo lacks production identity, per-user authorization, encryption at rest, retention cleanup, durable secret management and a distributed queue. Use one process. The development server is for review, not public production traffic.
+- The lead view counts completed non-return actions per opened chat as a recovery proxy. Prepaid means payment mode requested, not paid. No measured final delivery lift, cost estimate, voice calls or real payment collection.
