@@ -39,3 +39,21 @@ def test_policy_and_cost():
     for x in ("NaN", -1, "Infinity"):
         with pytest.raises(ValueError):
             economics(x, 4)
+
+
+def test_independent_public_desks(monkeypatch, tmp_path):
+    import app, tms, sqlite3
+
+    with tms.connect() as db, sqlite3.connect(tmp_path / "isolated.db") as target:
+        db.backup(target)
+    monkeypatch.setattr(tms, "DB", str(tmp_path / "isolated.db"))
+    monkeypatch.setattr(app, "public_demo", True)
+    monkeypatch.setattr(app, "live", None)
+    monkeypatch.delenv("GEMINI_KEY_FILE", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    first, second = app.app.test_client(), app.app.test_client()
+    cid = first.post("/api/demo", json={"journey": "late"}).json["id"]
+    assert first.get("/api/cases/" + cid).status_code == 200
+    assert second.get("/api/cases/" + cid).status_code == 404
+    assert len(second.get("/api/cases").json["rows"]) == 12
+    assert len(first.get("/api/cases").json["rows"]) == 13

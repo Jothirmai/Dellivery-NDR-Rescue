@@ -65,7 +65,7 @@ Run `BASE=http://localhost:3200 python tests/desk.py` against a fresh separate d
 
 ## Deploy a sandbox
 
-[Create a Render blueprint](https://render.com/deploy?repo=https://github.com/Jothirmai/Dellivery-NDR-Rescue) using render.yaml. Retrieve the generated OPS_PASSWORD from Environment. Free instances sleep and lose SQLite state on redeploy or restart. Use synthetic data only, warm up /healthz before judging and disable ENABLE_EVAL after testing. Use a persistent disk for longer trials.
+[Create a Render blueprint](https://render.com/deploy?repo=https://github.com/Jothirmai/Dellivery-NDR-Rescue) using render.yaml. PUBLIC_DEMO isolates synthetic queues by signed browser session over HTTPS. For polling, set OPS_PASSWORD and TMS_KEY and disable PUBLIC_DEMO. Free instances sleep and lose SQLite state on redeploy or restart. Use synthetic data only, warm up /healthz before judging and disable ENABLE_EVAL after testing. Use a persistent disk for longer trials.
 
 Optional Gemini support reads GEMINI_API_KEY or a private file specified by GEMINI_KEY_FILE. Set GEMINI_MODEL to an available free-tier Flash Lite model in your project. Leave billing disabled. The router sends ordered intent tags for ambiguous messages, caps requests at four per minute and accepts only approved clarification categories. A missing key, quota error or timeout leaves local handling active. Health reports configuration only. Never put credentials in static files or Git.
 

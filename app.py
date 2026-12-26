@@ -1,12 +1,23 @@
 from intelligence import credential
 import json, os, logging, threading, statistics, hmac
-from flask import Flask, request, abort, jsonify
+from flask import session, Flask, request, abort, jsonify
 from agent import *
 from impact import economics
 from tms import TMS, connect, digest
 from copilot import suggest, translate_local
 
 app = Flask(__name__)
+public_demo = os.getenv("PUBLIC_DEMO") == "1" and not os.getenv("TMS_KEY")
+app.secret_key = os.urandom(32)
+app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=public_demo)
+
+
+def desk_scope():
+    if public_demo:
+        return session["desk"]
+    return tenant
+
+
 app.config["MAX_CONTENT_LENGTH"] = 16000
 logging.getLogger("werkzeug").disabled = True
 live = TMS(os.environ["TMS_KEY"]) if os.getenv("TMS_KEY") else None
@@ -68,7 +79,7 @@ def start(s, scope):
         ).fetchone()[0]
 
 
-def seed():
+def seed(scope="demo"):
     for i, (reason, brand, lang, msg) in enumerate(
         [
             (
@@ -106,7 +117,7 @@ def seed():
             customer=dict(preferred_language=lang),
             address=dict(line1="24, Park Road", city="Chennai", pincode="600020"),
         )
-        c = load(start(s, "demo"), "demo")
+        c = load(start(s, scope), scope)
         if len(c["events"]) != 2 or not msg or c.get("seeded"):
             continue
         c["seeded"] = True
@@ -145,7 +156,7 @@ def fresh_case():
         customer=dict(preferred_language="en"),
         address=dict(line1="302, Green Heights", city="Bengaluru", pincode="560038"),
     )
-    return jsonify(id=start(shipment, "demo"))
+    return jsonify(id=start(shipment, desk_scope()))
 
 
 @app.before_request
@@ -155,6 +166,12 @@ def guard():
     if request.path.startswith("/api/eval/"):
         if os.getenv("ENABLE_EVAL") != "1":
             abort(404)
+    elif public_demo:
+        if "desk" not in session and (
+            request.path == "/" or request.path.startswith("/api/")
+        ):
+            session["desk"] = "visitor-" + uuid.uuid4().hex
+            seed(session["desk"])
     elif os.getenv("OPS_PASSWORD"):
         if not request.authorization or not hmac.compare_digest(
             request.authorization.password or "", os.environ["OPS_PASSWORD"]
@@ -308,7 +325,9 @@ def cases():
     with connect() as db:
         rows = [
             json.loads(r[0])
-            for r in db.execute("select state from cases where tenant=?", (tenant,))
+            for r in db.execute(
+                "select state from cases where tenant=?", (desk_scope(),)
+            )
         ]
     resolved = [c for c in rows if c["status"] == "Resolved" and c.get("finished")]
     return jsonify(
@@ -326,7 +345,7 @@ def cases():
 @app.route("/api/cases/<cid>", methods=["GET", "POST"])
 def detail(cid):
     with lock(cid):
-        c = load(cid, tenant)
+        c = load(cid, desk_scope())
         if request.method == "POST":
             d = body()
             op = d.get("op")
@@ -427,7 +446,7 @@ def detail(cid):
 
 @app.post("/api/translate/<cid>")
 def translate(cid):
-    c = load(cid, tenant)
+    c = load(cid, desk_scope())
     d = body()
     if d.get("incoming"):
         text = next(
@@ -489,7 +508,7 @@ if __name__ == "__main__":
         if not os.getenv("OPS_PASSWORD"):
             raise SystemExit("Set OPS_PASSWORD for sandbox access")
         threading.Thread(target=poll, daemon=True).start()
-    else:
+    elif not public_demo:
         seed()
     threading.Thread(target=worker, daemon=True).start()
     from waitress import serve

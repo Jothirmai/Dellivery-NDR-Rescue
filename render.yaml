@@ -7,5 +7,5 @@ services:
     envVars:
       - key: ENABLE_EVAL
         value: "1"
-      - key: OPS_PASSWORD
-        generateValue: true
+      - key: PUBLIC_DEMO
+        value: "1"
