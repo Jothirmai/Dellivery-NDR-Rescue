@@ -69,7 +69,7 @@ def route(x):
             return
         calls.append(now)
     prompt = (
-        "Select one delivery assistance question from ordered intent features. late=scheduling, addr=correct address, cod=payment options, family=check order recognition, handoff=human or billing dispute, redirect=unclear. "
+        "Classify delivery intent tags. Return late for TRAVEL, BUSY or AVAILABILITY, addr for SHIFT or MISSING, cod for MONEY or PAY_LATER, family for FAMILY or RECOGNIZE. HUMAN or BILLING always overrides other tags with handoff. Use redirect only without a matching category. Tags: "
         + " ".join(tags)
     )
     try:
