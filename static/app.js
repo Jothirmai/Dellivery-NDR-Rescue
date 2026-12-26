@@ -200,7 +200,7 @@ function render() {
       ? '<button onclick="nav(navItems[1])">View all shipments →</button>'
       : (data.live
           ? ""
-          : "<button onclick=\"fresh('late')\">＋ New demo chat</button>") +
+          : "<button onclick=\"fresh('voice')\">Voice demo</button><button onclick=\"fresh('late')\">＋ New demo chat</button>") +
         '<button class="primary" onclick="nextCase()">Next recommended ' +
         glyph("next") +
         "</button>") +

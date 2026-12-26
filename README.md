@@ -47,7 +47,7 @@ The labeled replay uses Wednesday 14 October 2026 IST to avoid Sunday conflicts,
 - Pretranslated reply templates work offline. Optional free-form translation uses locally installed Argos Translate and matching language packs. Unsupported pairs show a fallback. Free-form Hinglish has no pack integration.
 - No production WhatsApp gateway. Customer chat is a simulation inside the operator desk. The customer preview hides internal notes visually and shares the operator session. Never expose it as a standalone customer portal. The web console polls every four seconds. The no-response worker reminds after one hour and queues after two hours.
 - Local DB contains customer content. Use sandbox data only. The demo lacks production identity, per-user authorization, encryption at rest, retention cleanup, durable secret management and a distributed queue. Use one process. Waitress serves the pilot in one process.
-- The lead view counts completed non-return actions per opened chat as a recovery proxy. Prepaid means payment mode requested, not paid. The cost calculator requires spend and incremental deliveries. No measured delivery lift, outbound voice or real payment collection.
+- The lead view counts completed non-return actions per opened chat as a recovery proxy. Prepaid means payment mode requested, not paid. The cost calculator requires spend and incremental deliveries. No measured delivery lift or real payment collection.
 
 ### Customer chat playground
 
@@ -74,3 +74,9 @@ Edit brands.json to override tone, action paths and languages by exact brand nam
 ### Verify a deployment
 
 Run `BASE=https://your-service.onrender.com PYTHONPATH=. python tests/submission.py` against your own trusted host. It creates a disposable sandbox tenant, sends messages through both evaluation endpoints for all five reason codes and checks the TMS after each confirmation and replay. Allow for cold starts and the sandbox's rolling request quota. Run the browser suites with the same BASE after the health check.
+
+## [Try a browser voice call](https://dellivery-ndr-rescue-ik9u.onrender.com/?try=voice)
+
+Select **Enable demo call** and keep the customer chat open without replying. The server schedules one reminder at 5 seconds and one call at 12 seconds. Allow a few seconds for polling. Answer to hear the English automated menu (synthesized locally with Flite SLT). Choose 1 to pick a slot and confirm in chat, 2 for support or 9 to opt out. Declining or missing the call leaves the order unchanged. Check Timeline in the desk.
+
+In a regular fresh chat, explicit opt-in enables one in-app call after 90 minutes and a reminder at one hour. Customer replies and takeover cancel pending calls. The browser needs an active tab and audio enabled. No PSTN, microphone, recording, background push or telephone provider. Render Free sleep or restart can interrupt timers. The evaluator API does not assume voice consent. Run tests/voice.py with BASE set to the service URL for the browser test.

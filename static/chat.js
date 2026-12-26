@@ -262,6 +262,7 @@ function pinned() {
       : "";
 }
 function phoneUI() {
+  renderVoice();
   hideSheet();
   $("top").innerHTML =
     '<button data-action="back" aria-label="Back to ops">' +
@@ -429,7 +430,7 @@ async function fresh(journey) {
   const res = await fetch("/api/demo", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ journey }),
+    body: JSON.stringify({ journey: journey === "voice" ? "late" : journey }),
   });
   if (!res.ok) return notify("Demo unavailable");
   resetFilters();
@@ -443,6 +444,7 @@ async function fresh(journey) {
   display = "";
   await refresh();
   if (!phone.open) openPhone();
+  if (journey === "voice") voiceConsent();
 }
 function options() {
   panel(
@@ -527,6 +529,7 @@ phone.onclick = (e) => {
   actions[action]?.();
 };
 phone.onclose = () => {
+  silenceVoice();
   hideSheet();
   if (!group.length) $("feedback").textContent = "";
 };
@@ -560,7 +563,9 @@ async function initChat() {
   if (!data) return;
   if (
     !data.live &&
-    ["late", "addr", "cod", "want", "future"].includes(params.get("try"))
+    ["late", "addr", "cod", "want", "future", "voice"].includes(
+      params.get("try"),
+    )
   )
     await fresh(params.get("try"));
   else if (data.rows.some((r) => r.id === params.get("case"))) {

@@ -346,6 +346,11 @@ def cases():
 def detail(cid):
     with lock(cid):
         c = load(cid, desk_scope())
+        if c.get("voice"):
+            old = len(c["events"])
+            voice_tick(c, time.time())
+            if len(c["events"]) != old:
+                persist(c)
         if request.method == "POST":
             d = body()
             op = d.get("op")
@@ -354,7 +359,12 @@ def detail(cid):
                 abort(400)
             if c["status"] == "Muted":
                 abort(409)
-            if op == "address":
+            if op == "voice":
+                if d.get("rev") != c["rev"] or not voice_action(
+                    c, d.get("text"), time.time(), live, lambda: persist(c)
+                ):
+                    abort(409)
+            elif op == "address":
                 if d.get("rev") != c["rev"] or c["status"] != "Open":
                     abort(409)
                 fields = d.get("fields", {})
@@ -424,12 +434,15 @@ def detail(cid):
                     abort(409)
             else:
                 abort(409)
+            voice_tick(c, time.time())
             if op != "customer":
                 c["rev"] += 1
             persist(c)
         s = c["shipment"]
         return jsonify(
             **public(c),
+            voice=c.get("voice") if voice_ready(c) else None,
+            can_voice=voice_ready(c) and not c.get("voice"),
             events=c["events"],
             address=s["address"],
             payment=s.get("payment_mode", "COD"),
@@ -485,6 +498,7 @@ def worker():
                         )
                     else:
                         tick(c, time.time())
+                        voice_tick(c, time.time())
                     if len(c["events"]) != n:
                         persist(c)
         except Exception:

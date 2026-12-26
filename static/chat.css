@@ -381,3 +381,72 @@ body:has(#phone[open]) {
 #title > div:first-child {
   margin-right: auto;
 }
+#voice {
+  background: #e7f7f1;
+  color: #075d51;
+  font-size: 13px;
+  text-align: center;
+  padding: 6px;
+  flex: none;
+}
+#phone #voice button {
+  background: transparent;
+  width: 100%;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#phone #voice.consent {
+  padding: 18px 24px;
+}
+#voice p {
+  margin: 8px 0 18px;
+}
+#phone #voice.calling {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  background: linear-gradient(#134f48, #082e2b);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  overflow: auto;
+}
+#voice.calling small {
+  letter-spacing: 2px;
+}
+#voice h2 {
+  font-size: 25px;
+  margin: 0;
+  color: white;
+}
+.voiceAvatar {
+  border-radius: 50%;
+  padding: 16px;
+  background: #ffffff18;
+  box-shadow: 0 0 0 12px #ffffff0c;
+  font-size: 42px;
+  line-height: 64px;
+  width: 96px;
+  margin: 32px auto;
+}
+#phone #voice.calling button,
+#phone #voice.consent button:first-of-type {
+  background: #ffffff18;
+  color: white;
+  border-radius: 24px;
+  margin: 4px auto;
+  min-height: 44px;
+  max-width: 280px;
+  font-size: 15px;
+}
+#phone #voice.calling button[data-voice="answer"],
+#phone #voice.consent button:first-of-type {
+  background: #08845b;
+}
+#phone #voice.calling button[data-voice="end"] {
+  background: #bc3946;
+}

@@ -193,3 +193,39 @@ def test_supervisor_assignment_and_privacy(case, monkeypatch, tmp_path):
     assert post("resume", "Rohit", "", 2).status_code == 409
     assert post("assign", "Fatima", "Aisha", 2).status_code == 200
     assert post("reply", "Rohit", "Stale message", 3).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "action", ["reply", "STOP", "takeover", "end", "timeout", "support", "stop"]
+)
+def test_voice(case, action):
+    start = case["last"]
+
+    def choose(choice):
+        return agent.voice_action(case, choice, start + 5401, None, lambda: None)
+
+    assert not choose("answer")
+    assert agent.voice_action(case, "enable", start, None, lambda: None)
+    agent.tick(case, start + 3601)
+    agent.voice_tick(case, start + 5399)
+    assert case["voice"] == "waiting"
+    if action == "reply":
+        turn(case, "Tomorrow morning")
+    if action == "STOP":
+        turn(case, "STOP")
+    if action == "takeover":
+        case.update(status="Human", owner="Aisha")
+    agent.voice_tick(case, start + 5400)
+    if action in ("reply", "STOP", "takeover"):
+        assert case["voice"] == "cancelled"
+    elif action == "timeout":
+        agent.voice_tick(case, start + 5450)
+        assert case["voice"] == "missed"
+    elif action == "end":
+        assert choose("end") and case["voice"] == "declined"
+    else:
+        assert choose("answer") and choose(action)
+        assert case["status"] == ("Review" if action == "support" else "Muted")
+    assert not choose("enable")
+    assert not choose("answer")
+    assert sum(e.get("phrase") == "remind" for e in case["events"]) == 1

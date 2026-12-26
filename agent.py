@@ -579,3 +579,63 @@ def tick(c, now):
     elif not c.get("reminded") and now - c["last"] >= 3600:
         c["reminded"] = True
         say(c, "remind")
+
+
+def voice_ready(c):
+    return (
+        c["status"] == "Open"
+        and not c["owner"]
+        and not any(e["role"] == "customer" for e in c["events"])
+    )
+
+
+def voice_change(c, state, now):
+    c.update(voice=state, voice_at=now)
+    event(c, "system", "Browser voice · " + state)
+
+
+def voice_tick(c, now):
+    state = c.get("voice")
+    if state not in ("waiting", "ringing", "answered"):
+        return
+    age = now - c["voice_at"]
+    if not voice_ready(c):
+        voice_change(c, "cancelled", now)
+    elif state == "waiting":
+        if c.get("voice_fast") and age >= 5 and not c.get("reminded"):
+            c["reminded"] = True
+            say(c, "remind")
+        elif c.get("reminded") and age >= (12 if c.get("voice_fast") else 5400):
+            voice_change(c, "ringing", now)
+    elif age >= (45 if state == "ringing" else 120):
+        voice_change(c, "missed" if state == "ringing" else "ended", now)
+
+
+def voice_action(c, choice, now, live, save):
+    state = c.get("voice")
+    if not voice_ready(c):
+        return False
+    if choice in ("enable", "demo") and not state and (choice != "demo" or not live):
+        c["voice_fast"] = choice == "demo"
+        voice_change(c, "waiting", now)
+    elif choice == "answer" and state == "ringing":
+        voice_change(c, "answered", now)
+    elif choice == "end" and state in ("waiting", "ringing", "answered"):
+        voice_change(
+            c,
+            {"waiting": "disabled", "ringing": "declined", "answered": "ended"}[state],
+            now,
+        )
+    elif state == "answered" and choice in ("slot", "support", "stop"):
+        voice_change(c, choice, now)
+        respond(
+            c,
+            {"slot": "Deliver again", "support": "Human support", "stop": "STOP"}[
+                choice
+            ],
+            live,
+            save,
+        )
+    else:
+        return False
+    return True
