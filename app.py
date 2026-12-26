@@ -1,6 +1,8 @@
+from intelligence import credential
 import json, os, logging, threading, statistics, hmac
 from flask import Flask, request, abort, jsonify
 from agent import *
+from impact import economics
 from tms import TMS, connect, digest
 from copilot import suggest, translate_local
 
@@ -148,6 +150,8 @@ def fresh_case():
 
 @app.before_request
 def guard():
+    if request.path == "/healthz":
+        return
     if request.path.startswith("/api/eval/"):
         if os.getenv("ENABLE_EVAL") != "1":
             abort(404)
@@ -202,9 +206,17 @@ def create():
     s = t.find(awb)
     if not s:
         abort(404)
+    current = t.shipment(awb)
+    if current.get("opted_out"):
+        with connect() as db:
+            db.execute(
+                "insert or ignore into muted values(?,?)",
+                (scope, recipient({"shipment": s})),
+            )
     cid = start(s, scope)
     sessions[cid] = t
-    return replies(load(cid, scope), 0)
+    c = load(cid, scope)
+    return replies(c, len(c["events"]) if c["status"] == "Muted" else 0)
 
 
 def replies(c, n):
@@ -262,6 +274,35 @@ def public(c):
     )
 
 
+@app.get("/healthz")
+def health():
+    with connect() as db:
+        db.execute("select 1 from cases limit 1")
+    return {
+        "ok": True,
+        "evaluation": os.getenv("ENABLE_EVAL") == "1",
+        "gemini_configured": bool(credential()),
+    }
+
+
+@app.post("/api/impact")
+def impact():
+    d = body()
+    try:
+        return economics(d.get("spend"), d.get("rescues"))
+    except ValueError:
+        abort(400)
+
+
+@app.after_request
+def privacy(response):
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 @app.get("/api/cases")
 def cases():
     with connect() as db:
@@ -273,6 +314,7 @@ def cases():
     return jsonify(
         rows=sorted(map(public, rows), key=lambda c: (c["priority"], c["last"])),
         live=bool(live),
+        gemini=bool(credential()),
         dates=dates(today()),
         today=today().isoformat(),
         median=round(
@@ -450,8 +492,13 @@ if __name__ == "__main__":
     else:
         seed()
     threading.Thread(target=worker, daemon=True).start()
-    app.run(
+    from waitress import serve
+
+    serve(
+        app,
+        threads=12,
+        max_request_body_size=16384,
+        expose_tracebacks=False,
         host=os.getenv("HOST", "127.0.0.1"),
         port=int(os.getenv("PORT", 8000)),
-        threaded=True,
     )

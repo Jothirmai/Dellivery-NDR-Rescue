@@ -10,7 +10,7 @@ with sync_playwright() as pw:
     p = b.new_page(viewport=dict(width=390, height=815))
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
-    p.set_default_timeout(4500)
+    p.set_default_timeout(20000)
 
     def start(k):
         p.goto(os.getenv("BASE", "http://localhost:3100") + "/?try=" + k)

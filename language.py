@@ -34,6 +34,7 @@ family|Would you like to check with family or return the shipment?|Family se che
 review|Please confirm these changes or tell me what to edit.|Confirm karein ya badlav batayein.|पुष्टि करें या बदलाव बताएं।|உறுதிப்படுத்தவும் அல்லது மாற்றம் சொல்லுங்கள்.
 rto|Return shipment to seller|Seller ko return|विक्रेता को वापस भेजें|விற்பனையாளருக்குத் திருப்பி அனுப்பவும்
 prepaid|Switch to prepaid and request official payment link|Prepaid karke official payment link mangayein|प्रीपेड करें और आधिकारिक भुगतान लिंक मंगाएं|முன்பணம் செலுத்த அதிகாரப்பூர்வ கட்டண இணைப்பு கோரவும்
+privacy|Never share OTPs, PINs or card details in chat.|OTP, PIN ya card details chat mein share na karein.|ओटीपी, पिन या कार्ड की जानकारी साझा न करें।|OTP, PIN அல்லது அட்டை தகவலை இங்கே பகிர வேண்டாம்.
 verify|Please don’t pay again while we check the payment record.|Payment check hone tak dobara pay na karein.|भुगतान की जाँच होने तक दोबारा भुगतान न करें।|கட்டணம் சரிபார்க்கப்படும் வரை மீண்டும் பணம் செலுத்த வேண்டாம்.
 handoff|I’ve flagged this for our support team to review.|Support team ko review ke liye bataya hai.|सहायता टीम को जाँच के लिए बताया है।|உதவி குழுவிடம் சரிபார்க்க அனுப்பியுள்ளேன்.
 stop|You’re opted out. No more messages.|Ab messages nahi aayenge.|अब संदेश नहीं आएंगे।|இனி செய்திகள் வராது.

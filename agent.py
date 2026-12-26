@@ -2,6 +2,7 @@ import re, time, uuid, datetime as dt
 from zoneinfo import ZoneInfo
 from language import *
 from copilot import classify
+from intelligence import route, policy
 from tms import Uncertain, Rejected
 
 
@@ -33,6 +34,9 @@ def hand(c, reason):
 
 def new(s):
     l = s["customer"].get("preferred_language") or "en"
+    rules = policy(s["brand"])
+    if l not in rules["languages"]:
+        l = rules["languages"][0]
     c = dict(
         id=uuid.uuid4().hex,
         shipment=s,
@@ -60,6 +64,8 @@ def new(s):
     }.get(reason, "late")
     if "landmark" in s["courier_remark"]:
         k = "land"
+    if k == "cod" and "payment-mode" not in rules["actions"]:
+        k = "late"
     c["opening"] = k
     proposed = re.search(
         r"\b(20\d\d-\d\d-\d\d) (morning|afternoon|evening)\b",
@@ -85,7 +91,15 @@ def new(s):
         )
         return c
     event(
-        c, "agent", s["brand"] + " · ••••" + s["awb"][-4:] + "\n" + tr(c, k), phrase=k
+        c,
+        "agent",
+        s["brand"]
+        + " · ••••"
+        + s["awb"][-4:]
+        + "\n"
+        + ("👋 " if rules["tone"] == "friendly" else "")
+        + tr(c, k),
+        phrase=k,
     )
     return c
 
@@ -177,6 +191,8 @@ def run(c, t, save, day):
                 ):
                     raise Rejected()
             if t:
+                event(c, "system", "Submitting · " + j["path"])
+                save()
                 t.write(s["awb"], j)
             j["done"] = True
             event(
@@ -239,7 +255,9 @@ def address(p, s, raw):
         raw,
     )
     if mark:
-        a["landmark"] = (mark[1] or mark[2]).strip()
+        a["landmark"] = re.split(
+            r"(?i)\s+(?:pin(?:code)?|\d{5,7}\b)", (mark[1] or mark[2]).strip()
+        )[0]
     if (
         not line
         and not m
@@ -250,7 +268,16 @@ def address(p, s, raw):
         a["landmark"] = raw
 
 
+def permitted(c):
+    return all(
+        j["path"] in policy(c["shipment"]["brand"])["actions"] for j in jobs(c["plan"])
+    )
+
+
 def review(c, t, day):
+    c["confirm"] = False
+    if not permitted(c):
+        return hand(c, "Brand policy review")
     p = c["plan"]
     a = p.get("address")
     if a:
@@ -276,6 +303,7 @@ def review(c, t, day):
         return say(c, "day")
     if not jobs(p):
         return say(c, "late")
+    event(c, "system", "Validated draft · " + ", ".join(j["path"] for j in jobs(p)))
     c["confirm"] = True
     say(c, "review", "\n" + summary(c))
 
@@ -285,6 +313,12 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         return
     day = day or today()
     raw = raw.strip()
+    stop_requested = bool(
+        re.search(
+            r"(?i)^stop\b(?! (?:delivery|the delivery|wasting))|unsubscribe|stop sending|no more messages|message[s]? (?:mat|band)|संदेश मत|बंद करो मैसेज|தகவல் அனுப்ப வேண்டாம்",
+            raw,
+        )
+    )
     if re.search(r"(?i)\b(otp|upi pin|cvv|card number)\b.*\d|(?:\d[ -]?){13,19}", raw):
         raw = "[Sensitive details removed]"
     x = raw.lower().replace("’", "'")
@@ -307,8 +341,11 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         "my address is correct",
     }:
         c["lang"] = detect(x, c["lang"])
+    allowed = policy(c["shipment"]["brand"])["languages"]
+    if c["lang"] not in allowed:
+        c["lang"] = allowed[0]
     event(c, "customer", raw)
-    if has(
+    if stop_requested or has(
         r"^(stop\b(?! (?:delivery|the delivery|wasting))|unsubscribe)|stop (?:messaging|texting)|do not (contact|message)|don.t message|message mat karo|मैसेज मत|செய்தி அனுப்ப வேண்டாம்"
     ):
         c.update(
@@ -333,13 +370,15 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         return hand(c, "Payment or recipient dispute")
     if has("human|support") and has("nobody called|never refused|didn.t call"):
         c["dispute"] = True
-    if has("human|support|operator|representative|agent|इंसान|உதவி"):
+    if has(r"\b(human|support|operator|representative|agent)\b|इंसान|உதவி"):
         return hand(c, "Customer requested help")
     if has("idiot|go to hell|bekaar|pagal|बेकार|பயனற்ற|fuck|bastard|chutiya"):
         c.update(status="Closed", confirm=False, outcome="close_politely")
         return say(c, "close")
     if has("not my phone|wrong recipient|incorrect number|already paid"):
         return hand(c, "Recipient or payment review")
+    if x in LANG and x not in allowed:
+        return hand(c, "Language support required")
     if x in LANG:
         return (
             say(c, "review", "\n" + summary(c))
@@ -351,6 +390,8 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     c["confirm"] = False
     if has("i don.t want it today|aaj nahi chahiye|not today"):
         return say(c, "day")
+    if has(r"\b(otp|cvv|upi pin)\b|sensitive details removed"):
+        return say(c, "privacy")
     if has("address is correct|address sahi|पता सही"):
         return say(c, "land")
     if has("discount|refund|free delivery|छूट|தள்ளுபடி"):
@@ -387,6 +428,11 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     if x == "confirm delivery" and "date" not in p:
         return say(c, "late")
     if pending and yes:
+        if not permitted(c):
+            return hand(c, "Brand policy review")
+        event(
+            c, "system", "Customer confirmed · " + ", ".join(j["path"] for j in jobs(p))
+        )
         if "date" in p and p["date"] not in dates(day):
             return review(c, t, day)
         c["jobs"] = jobs(p)
@@ -401,10 +447,20 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         "never ordered|didn.t order|did not order|order.*nahi kiya|ऑर्डर नहीं|ஆர்டர் செய்யவில்லை"
     ):
         return say(c, "family")
+    if has(
+        r"^(?:no longer want (?:it|this)|i (?:do not|don.t) want (?:this order|the parcel)|nahi chahiye|नहीं चाहिए|வேண்டாம்)[.!।]?$"
+    ):
+        c["plan"] = {"rto": True}
+        return review(c, t, day)
     if has("upi") and not has("link|now|online|abhi"):
         return say(c, "upi")
     if has("next week|next month|out of town for|[4-9] days|week later"):
         return hand(c, "Outside booking window")
+    if has(
+        r"do not deliver|don.t deliver|don.t come|not tomorrow$|कल मत|kal mat|வர வேண்டாம்"
+    ):
+        p.pop("date", None)
+        return say(c, "day")
     date = has(r"\b20\d\d-\d\d-\d\d\b")
     offset = None
     if date:
@@ -449,6 +505,13 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         for m in re.finditer(v, x)
         if not re.search("not $", x[: m.start()])
     ]
+    if has(r"(?:after|post) [6789] ?(?:pm|p.m.)") and not matches:
+        matches = [(0, "evening")]
+        p["note"] = (
+            "Customer prefers "
+            + has(r"(?:after|post) [6789] ?(?:pm|p.m.)").group()
+            + " (not guaranteed)"
+        )
     if matches:
         p["slot"] = max(matches)[1]
         changed = True
@@ -460,11 +523,13 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     ):
         p["prepaid"] = True
         changed = True
-    if has("keep cod|retain cod|reschedule with cod"):
+    if has(
+        "keep cod|retain cod|reschedule with cod|no online|not online|don.t want prepaid"
+    ):
         p.pop("rto", None)
         p.pop("prepaid", None)
         if not changed:
-            return say(c, "late")
+            return review(c, t, day) if p else say(c, "late")
     if has(
         r"\b\d{5,7}\b|\b(flat|house|plot)\s*\d|near |landmark[: ]|ke paas|के पास|அருகில்"
     ) or (not changed and (c["events"][-2].get("phrase") == "land")):
@@ -480,7 +545,19 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         return say(c, "cod")
     if has("deliver|reschedule|chahiye|^yes|^haan|^हाँ|^ஆம்"):
         return say(c, "late")
-    score, hint = classify(x)
+    if pending and has("how much|amount|kitna"):
+        c["confirm"] = True
+        return say(
+            c, "review", " · ₹" + str(c["shipment"]["cod_amount"]) + "\n" + summary(c)
+        )
+    hint = route(x)
+    if hint:
+        event(c, "system", "Gemini clarification · " + hint)
+        if hint == "handoff":
+            return hand(c, "Specialist review")
+        score = 1
+    else:
+        score, hint = classify(x)
     c["tries"] += 1
     if c["tries"] >= 2:
         return hand(c, "Clarification needed")

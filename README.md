@@ -43,11 +43,11 @@ The labeled replay uses Wednesday 14 October 2026 IST to avoid Sunday conflicts,
 
 ## Pilot boundaries
 
-- Local multilingual character-trigram similarity suggests phrases and fallback intents. Rules handle extraction, safety, dates, consent and actions. No external LLM receives customer data. This first pass can miss paraphrases and complex mixed intents. Exact times, arbitrary new destinations and uncommon address formats require operator verification.
+- Local multilingual character-trigram similarity suggests phrases and fallback intents. Rules handle extraction, safety, dates, consent and actions. Optional Gemini receives only predefined intent tags. This first pass can miss paraphrases and complex mixed intents. Exact times, arbitrary new destinations and uncommon address formats require operator verification.
 - Pretranslated reply templates work offline. Optional free-form translation uses locally installed Argos Translate and matching language packs. Unsupported pairs show a fallback. Free-form Hinglish has no pack integration.
 - No production WhatsApp gateway. Customer chat is a simulation inside the operator desk. The customer preview hides internal notes visually and shares the operator session. Never expose it as a standalone customer portal. The web console polls every four seconds. The no-response worker reminds after one hour and queues after two hours.
-- Local DB contains customer content. Use sandbox data only. The demo lacks production identity, per-user authorization, encryption at rest, retention cleanup, durable secret management and a distributed queue. Use one process. The development server is for review, not public production traffic.
-- The lead view counts completed non-return actions per opened chat as a recovery proxy. Prepaid means payment mode requested, not paid. No measured final delivery lift, cost estimate, voice calls or real payment collection.
+- Local DB contains customer content. Use sandbox data only. The demo lacks production identity, per-user authorization, encryption at rest, retention cleanup, durable secret management and a distributed queue. Use one process. Waitress serves the pilot in one process.
+- The lead view counts completed non-return actions per opened chat as a recovery proxy. Prepaid means payment mode requested, not paid. The cost calculator requires spend and incremental deliveries. No measured delivery lift, outbound voice or real payment collection.
 
 ### Customer chat playground
 
@@ -62,3 +62,11 @@ Open the root URL for an operator queue or append `#lead` to start as Fatima. In
 Queue cards filter the list. Claim a case to insert a private copilot suggestion, edit a reply, or save an internal note to Timeline. A highlighted customer quote links to its message. Guidance combines case state, the latest message and local phrase matching. The dashboard measures resolution from chat opening to confirmed action. Last activity uses customer activity or chat creation, not an RTO cutoff.
 
 Run `BASE=http://localhost:3200 python tests/desk.py` against a fresh separate demo server on that port with the Playwright prerequisites above. This test claims and transfers an example dispute, checks internal note visibility and verifies mobile navigation. Use a fresh test DB for each run.
+
+## Deploy a sandbox
+
+[Create a Render blueprint](https://render.com/deploy?repo=https://github.com/Jothirmai/Dellivery-NDR-Rescue) using render.yaml. Retrieve the generated OPS_PASSWORD from Environment. Free instances sleep and lose SQLite state on redeploy or restart. Use synthetic data only, warm up /healthz before judging and disable ENABLE_EVAL after testing. Use a persistent disk for longer trials.
+
+Optional Gemini support reads GEMINI_API_KEY or a private file specified by GEMINI_KEY_FILE. Set GEMINI_MODEL to an available free-tier Flash Lite model in your project. Leave billing disabled. The router sends ordered intent tags for ambiguous messages, caps requests at four per minute and accepts only approved clarification categories. A missing key, quota error or timeout leaves local handling active. Health reports configuration only. Never put credentials in static files or Git.
+
+Edit brands.json to override tone, action paths and languages by exact brand name. Restart after changes. See [walkthrough](docs/walkthrough.md).

@@ -735,3 +735,23 @@ progress::-webkit-progress-value {
 progress::-moz-progress-bar {
   background: #118572;
 }
+
+#impact {
+  margin-top: 16px;
+}
+#finance {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 15px 0;
+}
+#finance input {
+  display: block;
+  max-width: 100%;
+}
+#unit {
+  display: block;
+  font-weight: 650;
+  color: var(--accent);
+}

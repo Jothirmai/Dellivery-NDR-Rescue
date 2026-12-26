@@ -167,19 +167,22 @@ function render() {
     "Assigned to me": (r) => r.owner === who() && attention(r),
     "AI handling": (r) => r.status === "Open",
   };
-  $("nav").innerHTML = navItems
-    .map(
-      (v, i) =>
-        '<button class="' +
-        (view === v ? "active" : "") +
-        '" onclick="nav(navItems[' +
-        i +
-        '])">' +
-        glyph(["inbox", "box", "chart"][i]) +
-        v +
-        "</button>",
-    )
-    .join("");
+  if ($("nav").dataset.view !== view) {
+    $("nav").dataset.view = view;
+    $("nav").innerHTML = navItems
+      .map(
+        (v, i) =>
+          '<button class="' +
+          (view === v ? "active" : "") +
+          '" onclick="nav(navItems[' +
+          i +
+          '])">' +
+          glyph(["inbox", "box", "chart"][i]) +
+          v +
+          "</button>",
+      )
+      .join("");
+  }
   $("mode").textContent = data.live ? "Sandbox" : "Simulation";
   $("title").innerHTML =
     "<div><h1>" +
@@ -252,6 +255,7 @@ function render() {
     .join("");
   $("workspace").hidden = $("filters").hidden = lead;
   $("lead").hidden = !lead;
+  $("impact").hidden = !lead;
   if (lead) {
     renderLead(rows, needs, done);
     return;
@@ -722,3 +726,30 @@ async function translation(incoming) {
     target.textContent = "Review before sending";
   }
 }
+
+$("finance").onsubmit = async (e) => {
+  e.preventDefault();
+  const fmt = (n) =>
+    n.toLocaleString("en-IN", { style: "currency", currency: "INR" });
+  const r = await fetch("/api/impact", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      spend: $("spend").value,
+      rescues: $("rescues").value,
+    }),
+  });
+  if (!r.ok) {
+    $("unit").textContent = "Please check your inputs.";
+    return;
+  }
+  const d = await r.json();
+  $("unit").textContent =
+    (d.unit === null
+      ? "Cost per rescue undefined"
+      : fmt(d.unit) + " per rescue") +
+    " · Estimated net savings " +
+    fmt(d.net_low) +
+    " to " +
+    fmt(d.net_high);
+};

@@ -1,0 +1,4 @@
+{
+  "Bewakoof": {"tone": "friendly", "languages": ["en","hi","hinglish","ta"], "actions": ["address","reattempt","payment-mode","rto"]},
+  "Example Limited": {"tone": "neutral", "languages": ["en","hi"], "actions": ["reattempt","rto"]}
+}

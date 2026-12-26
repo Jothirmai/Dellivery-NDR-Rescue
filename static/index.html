@@ -67,6 +67,40 @@
         <aside id="context"></aside>
       </section>
       <section id="lead"></section>
+      <section id="impact" class="panel" hidden>
+        <h2>Cost per rescued shipment</h2>
+        <p>
+          Enter total pilot spend and additional completed deliveries versus a
+          comparable control group. Confirmed bookings alone don’t establish
+          delivery lift.
+        </p>
+        <form id="finance">
+          <label
+            >Total spend (₹)<input
+              id="spend"
+              type="number"
+              min="0"
+              step=".01"
+              required
+              placeholder="e.g. 3000"
+          /></label>
+          <label
+            >Incremental deliveries<input
+              id="rescues"
+              type="number"
+              min="0"
+              step="1"
+              required
+              placeholder="e.g. 500"
+          /></label>
+          <button class="primary">Calculate</button>
+        </form>
+        <output id="unit" aria-live="polite"></output>
+        <small
+          >Estimated net savings use ₹150–200 avoided freight per incremental
+          rescue. Inputs are temporary.</small
+        >
+      </section>
     </main>
     <dialog id="phone" aria-label="Dellivery customer chat">
       <div id="top"></div>
