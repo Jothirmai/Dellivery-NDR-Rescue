@@ -356,63 +356,6 @@ progress {
   width: 40%;
   height: 13px;
 }
-dialog {
-  width: 420px;
-  max-width: 97vw;
-  border: 0;
-  padding: 0;
-  border-radius: 18px;
-  box-shadow: 0 30px 80px #0d1b3033;
-  color: inherit;
-}
-dialog[open] {
-  display: flex;
-  flex-direction: column;
-  height: min(780px, 94dvh);
-}
-dialog::backdrop {
-  background: #0e1c33a8;
-}
-#top {
-  background: #075f55;
-  color: white;
-  padding: 14px 16px;
-}
-#top small {
-  color: #c0e7dc;
-}
-#thread {
-  flex: 1;
-  padding: 15px;
-  background: #eeeae2;
-}
-#thread .customer {
-  background: #d7f8cb;
-}
-#choices {
-  padding: 10px;
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  max-height: 35%;
-  overflow: auto;
-}
-#choices button {
-  color: #086453;
-  flex: auto;
-}
-#choices .primary,
-#message button {
-  background: #087965;
-  color: white;
-}
-#message {
-  padding: 10px;
-  background: #eef2f5;
-}
-#message input {
-  flex: 1;
-}
 #toast {
   position: fixed;
   bottom: 20px;

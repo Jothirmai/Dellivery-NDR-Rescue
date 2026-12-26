@@ -102,7 +102,10 @@ function render() {
     "</small></div>" +
     (lead
       ? '<button class="primary" onclick="nav(\'All shipments\')">View shipments →</button>'
-      : '<button class="primary" onclick="nextCase()">Next recommended →</button>');
+      : (data.live
+          ? ""
+          : "<button onclick=\"fresh('late')\">New demo chat</button>") +
+        '<button class="primary" onclick="nextCase()">Next recommended →</button>');
   const metrics = lead
     ? [
         ["Contacted", rows.length, "Sent"],
@@ -420,143 +423,25 @@ async function refresh(force = false) {
       if (prev && $("draft")) $("draft").value = prev;
     }
   } catch (e) {
-    notify(e.message);
+    if ($("phone").open) $("feedback").textContent = e.message;
+    else notify(e.message);
   }
 }
-async function act(op, text) {
+async function act(op, text, fields) {
   if (c?.id !== id || busy || (text !== undefined && !text.trim())) return;
   busy = true;
   try {
-    await api("/" + id, { op, text, rev: c.rev, user: who() });
+    await api("/" + id, { op, text, fields, rev: c.rev, user: who() });
     if ($("draft") && op !== "customer") $("draft").value = "";
     await refresh(true);
   } catch (e) {
-    notify(e.message);
+    if ($("phone").open) $("feedback").textContent = e.message;
+    else notify(e.message);
     await refresh(true);
   } finally {
     busy = false;
   }
 }
-function openPhone() {
-  $("phone").showModal();
-  phoneUI();
-}
-const btn = (text, label = text) =>
-  '<button data-msg="' + esc(text) + '">' + esc(label) + "</button>";
-function phoneUI() {
-  $("top").innerHTML = row(
-    "<div><b>Dellivery</b><br><small>" +
-      (c.owner ? "Delivery support" : "AI delivery assistant") +
-      "</small></div>",
-    '<button onclick="menu()">☰</button><button onclick="document.getElementById(\'phone\').close()">✕</button>',
-  );
-  $("thread").innerHTML =
-    '<div class="bubble"><b>▣ ' +
-    esc(c.brand) +
-    "</b> · ••••" +
-    esc(c.awb.slice(-4)) +
-    "<br>₹" +
-    c.amount +
-    " · " +
-    esc(c.address.city) +
-    "</div>" +
-    bubbles(true) +
-    plan();
-  $("thread").scrollTop = $("thread").scrollHeight;
-  const k = c.events.at(-1)?.phrase;
-  $("choices").innerHTML =
-    c.status !== "Open"
-      ? ""
-      : c.confirm
-        ? btn(
-            "Confirm changes",
-            { hi: "पुष्टि करें", ta: "உறுதிப்படுத்தவும்", hinglish: "Confirm karein" }[
-              c.lang
-            ] || "Confirm changes",
-          ) +
-          btn("Edit") +
-          (c.plan.date ? btn("Call before arrival") : "")
-        : k === "cod" || k === "upi"
-          ? btn("Pay online") + btn("Reschedule with COD")
-          : k === "want" || k === "family"
-            ? btn("Deliver again") +
-              btn("Return shipment") +
-              btn("I never ordered this")
-            : ["addr", "land", "pin"].includes(k)
-              ? btn("My address is correct") + btn("Report issue")
-              : "";
-  if (
-    c.status === "Open" &&
-    !c.confirm &&
-    ["late", "future", "invalid", "day", "slot"].includes(k)
-  ) {
-    const preferred = c.plan.date || data.dates.find((d) => d !== data.today);
-    const slots = c.plan.slot
-      ? [c.plan.slot]
-      : ["morning", "afternoon", "evening"];
-    if (preferred)
-      $("choices").innerHTML += slots
-        .map((slot) =>
-          btn(preferred + " " + slot, preferred.slice(5) + " · " + slot),
-        )
-        .join("");
-  }
-  if (c.status === "Open")
-    $("choices").innerHTML +=
-      '<button onclick="schedule()">Choose date & time</button>';
-  $("message").style.display = c.status === "Muted" ? "none" : "";
-}
-function schedule() {
-  $("choices").innerHTML = data.dates
-    .flatMap((date) =>
-      ["morning", "afternoon", "evening"].map((slot) =>
-        btn(date + " " + slot, date.slice(5) + " · " + slot),
-      ),
-    )
-    .join("");
-}
-function menu() {
-  if (c.status === "Muted") return;
-  $("choices").innerHTML = [
-    "en",
-    "hi",
-    "hinglish",
-    "ta",
-    "Report issue",
-    "Human support",
-    "STOP",
-  ]
-    .map((v) => btn(v))
-    .join("");
-}
-$("choices").onclick = (e) => {
-  if (e.target.dataset.msg) {
-    clearTimeout(timer);
-    const value = e.target.dataset.msg;
-    const combined =
-      group.length && value !== "STOP" ? group.join(" ") + " " + value : value;
-    group = [];
-    act("customer", combined);
-  }
-};
-$("message").onsubmit = (e) => {
-  e.preventDefault();
-  const input = e.target.elements[0],
-    v = input.value.trim();
-  if (!v || busy) return;
-  input.value = "";
-  clearTimeout(timer);
-  if (/^stop\b/i.test(v)) {
-    group = [];
-    act("customer", v);
-    return;
-  }
-  group.push(v);
-  timer = setTimeout(() => {
-    act("customer", group.join(" "));
-    group = [];
-  }, 1100);
-};
 $("reason").innerHTML += Object.entries(reasons)
   .map(([v, t]) => '<option value="' + v + '">' + t + "</option>")
   .join("");
@@ -568,8 +453,6 @@ $("who").onchange = () => {
   view = who() === "Fatima" ? "Team lead" : "My workspace";
   refresh();
 };
-refresh();
-setInterval(refresh, 4000);
 
 async function translation(incoming) {
   const target = $("translation"),

@@ -293,6 +293,12 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     c["rev"] += 1
     if x not in {
         "confirm changes",
+        "human support",
+        "report issue",
+        "i don’t want it",
+        "deliver again",
+        "return shipment",
+        "pay online",
         "confirm delivery",
         "confirm return",
         "reschedule with cod",
@@ -455,6 +461,7 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         p["prepaid"] = True
         changed = True
     if has("keep cod|retain cod|reschedule with cod"):
+        p.pop("rto", None)
         p.pop("prepaid", None)
         if not changed:
             return say(c, "late")

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Dellivery · Rescue desk</title>
     <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/chat.css" />
   </head>
   <body>
     <header>
@@ -54,10 +55,12 @@
       </section>
       <section id="lead"></section>
     </main>
-    <dialog id="phone">
+    <dialog id="phone" aria-label="Dellivery customer chat">
       <div id="top"></div>
-      <div id="thread"></div>
-      <div id="choices"></div>
+      <div id="pinned"></div>
+      <div id="thread" role="log"></div>
+      <div id="feedback" role="status"></div>
+      <div id="choices" hidden></div>
       <form id="message">
         <input
           placeholder="Type a message…"
@@ -69,5 +72,6 @@
     </dialog>
     <div id="toast" hidden></div>
     <script src="/static/app.js"></script>
+    <script src="/static/chat.js"></script>
   </body>
 </html>

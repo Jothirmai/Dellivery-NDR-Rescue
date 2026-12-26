@@ -118,6 +118,34 @@ def seed():
         persist(c)
 
 
+@app.post("/api/demo")
+def fresh_case():
+    if live:
+        abort(404)
+    variants = {
+        "late": "CUSTOMER_NOT_REACHABLE",
+        "addr": "ADDRESS_ISSUE",
+        "cod": "COD_NOT_READY",
+        "want": "CUSTOMER_REFUSED",
+        "future": "FUTURE_DELIVERY_REQUESTED",
+    }
+    choice = body().get("journey")
+    if choice not in variants:
+        abort(400)
+    shipment = dict(
+        awb="DLV" + str(uuid.uuid4().int)[:11],
+        brand="Bewakoof",
+        reason_code=variants[choice],
+        courier_remark=variants[choice].replace("_", " ").capitalize(),
+        attempt_no=1,
+        payment_mode="COD",
+        cod_amount=1299,
+        customer=dict(preferred_language="en"),
+        address=dict(line1="302, Green Heights", city="Bengaluru", pincode="560038"),
+    )
+    return jsonify(id=start(shipment, "demo"))
+
+
 @app.before_request
 def guard():
     if request.path.startswith("/api/eval/"):
@@ -262,7 +290,25 @@ def detail(cid):
                 abort(400)
             if c["status"] == "Muted":
                 abort(409)
-            if op == "customer":
+            if op == "address":
+                if d.get("rev") != c["rev"] or c["status"] != "Open":
+                    abort(409)
+                fields = d.get("fields", {})
+                if not isinstance(fields, dict):
+                    abort(400)
+                address = {}
+                for field in ("line1", "landmark", "pincode"):
+                    value = fields.get(field)
+                    if not isinstance(value, str) or not 0 < len(value.strip()) <= 140:
+                        abort(400)
+                    address[field] = value.strip()
+                address["city"] = c["shipment"]["address"]["city"]
+                c.update(confirm=False, last=time.time())
+                c["plan"].pop("rto", None)
+                c["plan"]["address"] = address
+                event(c, "customer", ", ".join(address.values()))
+                review(c, live, today())
+            elif op == "customer":
                 x = validtext(d)
                 if c["status"] == "Submitting" or (
                     d.get("rev") != c["rev"] and not x.lower().startswith("stop")
@@ -305,6 +351,7 @@ def detail(cid):
             **public(c),
             events=c["events"],
             address=s["address"],
+            payment=s.get("payment_mode", "COD"),
             attempt=s["attempt_no"],
             rev=c["rev"],
             confirm=c["confirm"],

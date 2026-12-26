@@ -48,3 +48,9 @@ The labeled replay uses Wednesday 14 October 2026 IST to avoid Sunday conflicts,
 - No production WhatsApp gateway. Customer chat is a simulation inside the operator desk. The customer preview hides internal notes visually and shares the operator session. Never expose it as a standalone customer portal. The web console polls every four seconds. The no-response worker reminds after one hour and queues after two hours.
 - Local DB contains customer content. Use sandbox data only. The demo lacks production identity, per-user authorization, encryption at rest, retention cleanup, durable secret management and a distributed queue. Use one process. The development server is for review, not public production traffic.
 - The lead view counts completed non-return actions per opened chat as a recovery proxy. Prepaid means payment mode requested, not paid. No measured final delivery lift, cost estimate, voice calls or real payment collection.
+
+### Customer chat playground
+
+In simulation mode click **New demo chat**, or append `?try=late`, `?try=addr`, `?try=cod`, `?try=want` or `?try=future` to the root URL. Each opens a fresh synthetic shipment. Reloading the resulting case URL resumes that conversation. The header menu lets you switch language, request human assistance, stop messages or try another demo. The address form keeps the original city. Use fictional data only.
+
+For the browser suite, install Playwright in your test environment and run a separate local simulation with `DB=browser.db PORT=3100 python app.py`. In another terminal run `python tests/browser.py`. Set CHROME to your Chromium executable if it isn't /usr/bin/chromium. The suite creates demo cases and checks all five outcomes, invalid pin correction, language switching, STOP and operator takeover.
