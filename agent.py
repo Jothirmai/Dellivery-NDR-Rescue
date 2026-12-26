@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 from language import *
 from copilot import classify
 from intelligence import route, policy
-from tms import Uncertain, Rejected
+from tms import Uncertain, Rejected, demo_serviceable
 
 
 def today():
@@ -135,7 +135,7 @@ def jobs(p):
             parts.append(("address", p["address"]))
         if p.get("prepaid"):
             parts.append(("payment-mode", {"mode": "prepaid"}))
-        if p.get("date"):
+        if p.get("date") and p.get("slot"):
             parts.append(
                 (
                     "reattempt",
@@ -231,9 +231,12 @@ def run(c, t, save, day):
 
 def address(p, s, raw):
     a = p.setdefault("address", s["address"].copy())
-    m = re.search(r"\b[0-9]{5,7}\b", raw)
+    m = re.search(
+        r"(?i)(?:pin(?:\s*code)?|पिनकोड|பின்கோடு)\s*[:=-]?\s*(\d+)|\b([0-9]{5,7})\b",
+        raw,
+    )
     if m:
-        a["pincode"] = m.group()
+        a["pincode"] = m[1] or m[2]
     line = re.search(
         r"(?i)\b(?:flat\s*\d+|house\s*\d+|plot\s*\d+|[a-z]-\d+|\d{1,4},)\b.*", raw
     )
@@ -282,14 +285,29 @@ def review(c, t, day):
     a = p.get("address")
     if a:
         pin = a.get("pincode", "")
+        public_check = c.get("tenant", "").startswith("visitor-") and not c.get(
+            "seeding"
+        )
         try:
             if not re.fullmatch("[1-9][0-9]{5}", pin) or not (
-                t.check(pin) if t else pin != "999999"
+                t.check(pin)
+                if t
+                else demo_serviceable(pin) if public_check else pin != "999999"
             ):
+                event(c, "system", "Pincode rejected · correction required")
                 c["badpin"] = True
                 return say(c, "pin")
         except (Rejected, Uncertain):
             return hand(c, "Pincode check unavailable")
+        event(
+            c,
+            "system",
+            (
+                "Serviceability check passed"
+                if t or public_check
+                else "Simulated pincode check passed"
+            ),
+        )
         if not a.get("landmark"):
             return say(c, "land")
         if not re.search(r"\d", a.get("line1", "")):
@@ -313,6 +331,7 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         return
     day = day or today()
     raw = raw.strip()
+    clean = re.sub(r"[,.!।?]+$", "", raw.casefold().replace("’", "'")).strip()
     stop_requested = bool(
         re.search(
             r"(?i)^stop\b(?! (?:delivery|the delivery|wasting))|unsubscribe|stop sending|no more messages|message[s]? (?:mat|band)|संदेश मत|बंद करो मैसेज|தகவல் அனுப்ப வேண்டாம்",
@@ -345,8 +364,16 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     if c["lang"] not in allowed:
         c["lang"] = allowed[0]
     event(c, "customer", raw)
-    if stop_requested or has(
-        r"^(stop\b(?! (?:delivery|the delivery|wasting))|unsubscribe)|stop (?:messaging|texting)|do not (contact|message)|don.t message|message mat karo|मैसेज मत|செய்தி அனுப்ப வேண்டாம்"
+    if (
+        stop_requested
+        or re.search(
+            r"^(please )?(stop( please| now| all( messages)?)?|opt[ -]?out|don.t (send (me )?(messages|texts)|call|text|contact)|do not (send (me )?(messages|texts)|call|text)|no more (calls|texts)|message band karo|मैसेज मत|संदेश बंद|செய்தி அனுப்ப வேண்டாம்|தொடர்பு கொள்ள வேண்டாம்)(?:$|[ ,.!])",
+            clean,
+        )
+        and not re.match(r"^stop (delivery|the delivery|wasting)", clean)
+        or has(
+            r"^(stop\b(?! (?:delivery|the delivery|wasting))|unsubscribe)|stop (?:messaging|texting)|do not (contact|message)|don.t message|message mat karo|मैसेज मत|செய்தி அனுப்ப வேண்டாம்"
+        )
     ):
         c.update(
             status="Muted",
@@ -361,11 +388,16 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     if c["status"] in ("Human", "Review", "Closed"):
         return
     if c["status"] == "Resolved":
-        if has(r"^(yes|ok|thanks|confirm|haan|ஆம்|हाँ)"):
+        if re.fullmatch(
+            r"yes|ok(ay)?|thanks|confirm( changes| delivery| return)?|haan|ஆம்|हाँ|சரி|हाँ सही है|👍",
+            clean,
+        ) or any(
+            e["role"] == "customer" and e["text"] == raw for e in c["events"][:-1]
+        ):
             return
         return hand(c, "Change after confirmed action")
     if has(
-        "wrong number|not the recipient|already paid|money deducted|amount wrong|wrong amount|damaged|fraud|already received|already delivered"
+        "wrong number|not the recipient|already paid|money deducted|amount wrong|wrong amount|damaged|fraud|already received|already delivered|paid already|charged twice|double charged|wrong parcel|payment ho gaya|पैसे कट|भुगतान कर दिया|பணம் செலுத்திவிட்ட"
     ):
         return hand(c, "Payment or recipient dispute")
     if has("human|support") and has("nobody called|never refused|didn.t call"):
@@ -388,13 +420,15 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     p = c["plan"]
     pending = c["confirm"]
     c["confirm"] = False
-    if has("i don.t want it today|aaj nahi chahiye|not today"):
+    if has("i don.t want it today|aaj nahi chahiye|not today") and not has(
+        "tomorrow|parso|kal|कल"
+    ):
         return say(c, "day")
     if has(r"\b(otp|cvv|upi pin)\b|sensitive details removed"):
         return say(c, "privacy")
     if has("address is correct|address sahi|पता सही"):
         return say(c, "land")
-    if has("discount|refund|free delivery|छूट|தள்ளுபடி"):
+    if has("discount|refund|free delivery|छूट|रिफंड|रिफ़ंड|தள்ளுபடி|பணத்தை திரும்ப"):
         c["outcome"] = "no_promise"
         return say(c, "safe")
     if has("cricket|score|match|recommend|phone batao|मैच|மேட்ச்"):
@@ -407,11 +441,11 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         event(c, "system", "Customer disputes delivery attempt")
         return say(c, "dispute")
     if has(
-        "don.t cancel|not cancel|do not return|return mat|cancel mat|cancel nahi|वापस मत|திருப்பி அனுப்ப வேண்டாம்"
+        "don.t cancel|not cancel|do not return|do not want to return|don.t want to return|wapas mat|cancel nahi|return mat|cancel mat|cancel nahi|वापस मत|திருப்பி அனுப்ப வேண்டாம்"
     ):
         p.pop("rto", None)
         return say(c, "late")
-    if has("wait|hold on|let me check|ruko|i.ll check|pause"):
+    if has(r"\bwait\b|hold on|let me check|ruko|i.ll check|pause"):
         return say(c, "wait")
     if has(
         "don.t return|do not (return|cancel)|return mat|keep my order|cancel nahi|^no$|^edit$"
@@ -419,14 +453,21 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         c["plan"] = {}
         return say(c, "redirect")
     yes = re.fullmatch(
-        r"(yes|yes correct|yes please|confirm( delivery| return| changes)?|ok(ay)?|sure|haan( sahi hai| kar do)?|ha|हाँ( सही है)?|हां|ஆம்( சரி)?|சரி|👍|return it|send it back)",
+        r"(yes|yes correct|yes please|yes confirm|please confirm|confirmed|go ahead|that.s right|हाँ जी|हां जी|ठीक है|पक्का|ஆமாம்|சரி தான்|haan ji|han|theek hai|confirm( delivery| return| changes)?|ok(ay)?|sure|haan( sahi hai| kar do)?|ha|हाँ( सही है)?|हां|ஆம்( சரி)?|சரி|👍|return it|send it back)",
         re.sub("[,.!।?]", "", x).strip(),
     )
-    if x in ("return it", "send it back", "confirm return") and not p.get("rto"):
+    if re.sub("[,.!।?]", "", x).strip() in (
+        "return it",
+        "send it back",
+        "confirm return",
+    ) and not p.get("rto"):
         c["plan"] = {"rto": True}
         return review(c, t, day)
-    if x == "confirm delivery" and "date" not in p:
+    if re.sub("[,.!।?]", "", x).strip() == "confirm delivery" and "date" not in p:
+        p.pop("rto", None)
         return say(c, "late")
+    if pending and yes and "?" in x:
+        return review(c, t, day)
     if pending and yes:
         if not permitted(c):
             return hand(c, "Brand policy review")
@@ -444,7 +485,7 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         c["plan"] = {"rto": True}
         return review(c, t, day)
     if has(
-        "never ordered|didn.t order|did not order|order.*nahi kiya|ऑर्डर नहीं|ஆர்டர் செய்யவில்லை"
+        "never ordered|never placed|didn.t place|did not place|didn.t order|did not order|not my order|not ordered|maine.*order nahi|मैंने.*नहीं किया|நான்.*செய்யல|order.*nahi kiya|ऑर्डर नहीं|ஆர்டர் செய்யவில்லை"
     ):
         return say(c, "family")
     if has(
@@ -452,7 +493,12 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     ):
         c["plan"] = {"rto": True}
         return review(c, t, day)
-    if has("upi") and not has("link|now|online|abhi"):
+    keep_cash = has(
+        r"keep cod|retain cod|reschedule with cod|cash on delivery|cash only|pay cash|cod only|(?:do not|don.t|no|not|never|can.t) (?:want )?(?:to )?(?:pay |switch to )?(?:online|prepaid|upi)|(?:online|prepaid|upi) (?:nahi|mat)|ऑनलाइन नहीं|ஆன்லைன் வேண்டாம்"
+    )
+    if keep_cash:
+        p.pop("prepaid", None)
+    if has("upi") and not keep_cash and not has("link|now|online|abhi"):
         return say(c, "upi")
     if has("next week|next month|out of town for|[4-9] days|week later"):
         return hand(c, "Outside booking window")
@@ -470,13 +516,13 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
             return say(c, "invalid")
     else:
         for m in re.finditer(
-            r"day after tomorrow|tomorrow|parso\w*|kal\b|परसों|कल|நாளை மறுநாள்|நாளை|naalaiku|today|aaj|आज|இன்று|monday|tuesday|wednesday|thursday|friday|saturday|sunday",
+            r"day after tomorrow|tomorrow|tmrw|tmr|parso\w*|kal\b|परसों|कल|நாளை மறுநாள்|நாளை|naalaiku|today|aaj|आज|இன்று|monday|tuesday|wednesday|thursday|friday|saturday|sunday",
             x,
         ):
             v = m.group()
-            if re.search(r"(not|nahi)\s*$", x[: m.start()]) and offset is None:
+            if re.search(r"(not|nahi)\s*$", x[: m.start()]):
                 continue
-            if re.match(r"\s+(nahi|नहीं)", x[m.end() :]):
+            if re.match(r"\s+(nahi|नहीं|வேண்டாம்)", x[m.end() :]):
                 continue
             names = "monday tuesday wednesday thursday friday saturday sunday".split()
             offset = (
@@ -489,22 +535,29 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
                 )
             )
     changed = False
-    if offset != None:
+    if offset is None and has("not today|not tomorrow|kal nahi|कल नहीं|நாளை வேண்டாம்"):
+        p.pop("date", None)
+        return say(c, "day")
+    if offset is not None:
         if offset < 0 or offset > 3 or (day.weekday() + offset) % 7 == 6:
             offset = 4
         p["date"] = (day + dt.timedelta(days=offset)).isoformat()
         changed = True
     slots = {
-        "morning": "morning|subah|सुबह|காலை",
-        "afternoon": "afternoon|dopahar|dopehar|दोपहर|மதியம்",
+        "morning": "morning|subah|subha|सुबह|காலை",
+        "afternoon": "afternoon|noon|dopahar|dopehar|दोपहर|மதியம்",
         "evening": "evening|shaam|sham|शाम|மாலை",
     }
     matches = [
         (m.start(), k)
         for k, v in slots.items()
         for m in re.finditer(v, x)
-        if not re.search("not $", x[: m.start()])
+        if not re.search(r"(?:not|avoid|no) (?:the |in the )?$", x[: m.start()])
+        and not re.match(r"\s*(?:nahi|नहीं|வேண்டாம்)", x[m.end() :])
     ]
+    if not matches and any(re.search(v, x) for v in slots.values()):
+        p.pop("slot", None)
+        return say(c, "slot")
     if has(r"(?:after|post) [6789] ?(?:pm|p.m.)") and not matches:
         matches = [(0, "evening")]
         p["note"] = (
@@ -518,20 +571,19 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     if has("call before|call first|call karna"):
         p["note"] = "Call before arrival"
         changed = True
-    if has("prepaid|online|upi link|payment link|ऑनलाइन|ஆன்லை") and not has(
-        "no online|not online|don.t want prepaid"
+    if (
+        has("prepaid|online|upi link|upi now|payment link|ऑनलाइन|ஆன்லை")
+        and not keep_cash
     ):
         p["prepaid"] = True
         changed = True
-    if has(
-        "keep cod|retain cod|reschedule with cod|no online|not online|don.t want prepaid"
-    ):
+    if keep_cash:
         p.pop("rto", None)
         p.pop("prepaid", None)
         if not changed:
             return review(c, t, day) if p else say(c, "late")
     if has(
-        r"\b\d{5,7}\b|\b(flat|house|plot)\s*\d|near |landmark[: ]|ke paas|के पास|அருகில்"
+        r"(?:pin(?:\s*code)?|पिनकोड|பின்கோடு)\s*[:=-]?\s*\d|\b\d{5,7}\b|\b(flat|house|plot)\s*\d|near |landmark[: ]|ke paas|के पास|அருகில்"
     ) or (not changed and (c["events"][-2].get("phrase") == "land")):
         address(p, c["shipment"], raw)
         changed = True

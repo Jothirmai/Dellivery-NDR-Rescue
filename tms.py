@@ -104,3 +104,32 @@ class TMS:
             job["body"],
             job["token"],
         )
+
+
+# One process-local tenant for public demo lookups only. Never use evaluator
+# credentials or submit demo shipments. Cache bounded results for this process.
+_pin_lock = threading.Lock()
+_pin_client = None
+_pin_results = {}
+
+
+def demo_serviceable(pin):
+    global _pin_client
+    with _pin_lock:
+        if _pin_client is None:
+            try:
+                response = requests.post(
+                    "https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants",
+                    json={},
+                    timeout=10,
+                    allow_redirects=False,
+                )
+                response.raise_for_status()
+                _pin_client = TMS(response.json()["api_key"])
+            except (ValueError, KeyError, requests.RequestException):
+                raise Uncertain() from None
+        if pin not in _pin_results:
+            if len(_pin_results) >= 2048:
+                _pin_results.clear()
+            _pin_results[pin] = _pin_client.check(pin)
+        return _pin_results[pin]

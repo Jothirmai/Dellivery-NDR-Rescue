@@ -33,7 +33,7 @@ day = today() + timedelta(days=offset)
 cases = [
     (
         "CUSTOMER_NOT_REACHABLE",
-        ["परसों शाम" if offset == 2 else "कल शाम", "हाँ, सही है"],
+        ["परसों" if offset == 2 else "कल", "शाम", "हाँ जी"],
         lambda s: s.get("next_attempt") == dict(date=str(day), slot="evening"),
     ),
     (
@@ -49,7 +49,8 @@ cases = [
     (
         "ADDRESS_ISSUE",
         [
-            "Flat 302, Shanti Apartments, Sector 21, near SBI ATM, pincode 560038",
+            "Flat 302, Shanti Apartments, Sector 21, near SBI ATM, pincode 123456",
+            "560038",
             "Confirm changes",
         ],
         lambda s: s["address"]["pincode"] == "560038"

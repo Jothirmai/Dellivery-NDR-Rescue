@@ -51,9 +51,11 @@ async function api(path, body) {
   );
   if (!r.ok)
     throw Error(
-      r.status === 409
-        ? "Case changed or action unavailable. Refreshing."
-        : "Could not complete request. Check connection.",
+      r.status === 422
+        ? "Leave refund, discount and free delivery decisions to the brand."
+        : r.status === 409
+          ? "Case changed or action unavailable. Refreshing."
+          : "Could not complete request. Check connection.",
     );
   return r.json();
 }

@@ -2,6 +2,23 @@
 
 A single-process Python pilot with a multilingual conversation engine, web chat, SQLite action journal and live operations desk. [Discovery and success measures](docs/discovery.md).
 
+## Review the pilot
+
+[Open the live desk](https://dellivery-ndr-rescue-ik9u.onrender.com/) · [Health](https://dellivery-ndr-rescue-ik9u.onrender.com/healthz) · [Walkthrough](docs/walkthrough.md)
+
+Render Free may take a minute to wake. Use synthetic data. The desk isolates each visitor. Dashboard actions are simulated, and the public address flow checks six-digit pincodes against the sandbox using a separate lookup tenant. Both evaluation endpoints perform actual sandbox writes using the supplied key. They are isolated from public visitors. To view real polling and writes in a private desk, run with TMS_KEY and OPS_PASSWORD.
+
+| Try | What to check |
+|---|---|
+| [Unreachable](https://dellivery-ndr-rescue-ik9u.onrender.com/?try=late) | Send an eligible day, then the slot separately. Change it before confirming. |
+| [Address](https://dellivery-ndr-rescue-ik9u.onrender.com/?try=addr) | Try 123456, then 560038. Check the revised address before approving. |
+| [COD](https://dellivery-ndr-rescue-ik9u.onrender.com/?try=cod) | Ask about UPI, then choose prepaid or keep COD. Payment is unverified. |
+| [Refusal](https://dellivery-ndr-rescue-ik9u.onrender.com/?try=want) | Dispute the order and review the return before confirming. |
+| [Future delivery](https://dellivery-ndr-rescue-ik9u.onrender.com/?try=future) | Check Sunday exclusion and the three-day limit. |
+| [Browser call](https://dellivery-ndr-rescue-ik9u.onrender.com/?try=voice) | Opt in, stay silent, then answer and choose a time in chat. |
+
+The public endpoints are for sandbox keys only. Render Free restarts can interrupt conversations and reminders. Reopen the demo from the links above if the session expires.
+
 ## Run locally
 
 Use Python 3.12 with time zone data. No credentials needed for the 12 synthetic demo cases.

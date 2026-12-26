@@ -229,3 +229,84 @@ def test_voice(case, action):
     assert not choose("enable")
     assert not choose("answer")
     assert sum(e.get("phrase") == "remind" for e in case["events"]) == 1
+
+
+@pytest.mark.parametrize(
+    "day,slot,consent",
+    [
+        ("Tomorrow", "Evening", "Yes please"),
+        ("Kal", "shaam", "haan ji"),
+        ("कल", "शाम", "हाँ जी"),
+        ("நாளை", "மாலை", "ஆமாம்"),
+    ],
+)
+def test_collect_slot_after_day(case, day, slot, consent):
+    turn(case, day)
+    assert case["events"][-1]["phrase"] == "slot" and not case["confirm"]
+    turn(case, slot)
+    assert case["confirm"] and not case["jobs"]
+    turn(case, consent)
+    assert case["outcome"] == "reattempt" and case["plan"]["slot"] == "evening"
+    turn(case, consent)
+    assert case["status"] == "Resolved"
+
+
+@pytest.mark.parametrize("text", ["Return it!", "send it back.", "confirm return!"])
+def test_return_overrides_pending(case, text):
+    turn(case, "Tomorrow evening")
+    turn(case, text)
+    assert not case["jobs"] and case["plan"] == {"rto": True}
+    turn(case, "Confirm delivery!")
+    assert not case["jobs"] and not case["plan"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Please STOP",
+        "Opt out",
+        "don’t send me messages",
+        "मैसेज मत करो",
+        "தொடர்பு கொள்ள வேண்டாம்",
+    ],
+)
+def test_stop_paraphrases(case, text):
+    turn(case, text)
+    assert case["status"] == "Muted"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["I do not want to pay online", "online nahi", "I don't want prepaid", "Cash only"],
+)
+def test_remove_prepaid(case, text):
+    turn(case, "Pay online tomorrow evening")
+    turn(case, text)
+    assert "prepaid" not in case["plan"]
+    turn(case, "yes")
+    assert case["outcome"] == "reattempt"
+
+
+def test_no_stale_slot(case):
+    turn(case, "tomorrow evening")
+    turn(case, "not evening")
+    turn(case, "yes")
+    assert not case["jobs"] and "slot" not in case["plan"]
+
+
+def test_short_pin(case):
+    turn(case, "Flat 35 near school, pin 1234")
+    assert case["badpin"] and not case["confirm"]
+
+
+def test_retry_after(monkeypatch):
+    first = Mock(status_code=429, headers={"Retry-After": "3"})
+    second = Mock(status_code=200, content=b"{}")
+    second.json.return_value = {"serviceable": True}
+    send = Mock(side_effect=[first, second])
+    sleep = Mock()
+    monkeypatch.setattr(requests, "request", send)
+    monkeypatch.setattr(tms.time, "sleep", sleep)
+    monkeypatch.setattr(tms, "throttle", lambda key: None)
+    assert tms.TMS("test").check("560038")
+    sleep.assert_called_once_with(3)

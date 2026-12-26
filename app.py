@@ -121,6 +121,7 @@ def seed(scope="demo"):
         if len(c["events"]) != 2 or not msg or c.get("seeded"):
             continue
         c["seeded"] = True
+        c["seeding"] = True
         if i == 0:
             respond(c, "Nobody called me")
             respond(c, "Human support please")
@@ -128,6 +129,7 @@ def seed(scope="demo"):
             respond(c, msg)
         if i in [5, 7, 8]:
             respond(c, "confirm")
+        c.pop("seeding", None)
         persist(c)
 
 
@@ -429,7 +431,14 @@ def detail(cid):
                         c, "system", user + " closed support case · no shipment change"
                     )
                 elif op == "reply":
-                    event(c, "operator", validtext(d))
+                    message = validtext(d)
+                    if re.search(
+                        r"refund|discount|free delivery|रिफंड|रिफ़ंड|छूट|தள்ளுபடி|பணத்தை திரும்ப",
+                        message,
+                        re.I,
+                    ):
+                        abort(422)
+                    event(c, "operator", message)
                 else:
                     abort(409)
             else:
