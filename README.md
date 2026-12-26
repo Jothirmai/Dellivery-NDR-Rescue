@@ -70,3 +70,7 @@ Run `BASE=http://localhost:3200 python tests/desk.py` against a fresh separate d
 Optional Gemini support reads GEMINI_API_KEY or a private file specified by GEMINI_KEY_FILE. Set GEMINI_MODEL to an available free-tier Flash Lite model in your project. Leave billing disabled. The router sends ordered intent tags for ambiguous messages, caps requests at four per minute and accepts only approved clarification categories. A missing key, quota error or timeout leaves local handling active. Health reports configuration only. Never put credentials in static files or Git.
 
 Edit brands.json to override tone, action paths and languages by exact brand name. Restart after changes. See [walkthrough](docs/walkthrough.md).
+
+### Verify a deployment
+
+Run `BASE=https://your-service.onrender.com PYTHONPATH=. python tests/submission.py` against your own trusted host. It creates a disposable sandbox tenant, sends messages through both evaluation endpoints for all five reason codes and checks the TMS after each confirmation and replay. Allow for cold starts and the sandbox's rolling request quota. Run the browser suites with the same BASE after the health check.
