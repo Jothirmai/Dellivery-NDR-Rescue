@@ -432,6 +432,9 @@ async function fresh(journey) {
     body: JSON.stringify({ journey }),
   });
   if (!res.ok) return notify("Demo unavailable");
+  resetFilters();
+  view = "My workspace";
+  document.body.classList.add("reading");
   id = (await res.json()).id;
   history.replaceState(null, "", "?case=" + id);
   currentChat = id;
@@ -561,6 +564,7 @@ async function initChat() {
   )
     await fresh(params.get("try"));
   else if (data.rows.some((r) => r.id === params.get("case"))) {
+    view = "All shipments";
     id = params.get("case");
     await refresh();
     openPhone();

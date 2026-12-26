@@ -242,7 +242,10 @@ def public(c):
             else 2 if c.get("dispute") else 3 if c["status"] == "Open" else 4
         )
     )
+    if c["status"] not in ("Open", "Human", "Review"):
+        priority = 4
     return dict(
+        rev=c["rev"],
         id=c["id"],
         awb=s["awb"],
         brand=s["brand"],
@@ -266,7 +269,7 @@ def cases():
             json.loads(r[0])
             for r in db.execute("select state from cases where tenant=?", (tenant,))
         ]
-    resolved = [c for c in rows if c.get("finished")]
+    resolved = [c for c in rows if c["status"] == "Resolved" and c.get("finished")]
     return jsonify(
         rows=sorted(map(public, rows), key=lambda c: (c["priority"], c["last"])),
         live=bool(live),
@@ -318,7 +321,24 @@ def detail(cid):
             elif op == "claim" and c["status"] in ["Open", "Review"] and not c["owner"]:
                 c.update(owner=user, status="Human", confirm=False)
                 event(c, "system", user + " took over · automation paused")
-            elif op == "note":
+            elif (
+                op == "assign"
+                and user == "Fatima"
+                and c["status"] in ("Human", "Review")
+            ):
+                target = d.get("text")
+                if (
+                    target not in ("Aisha", "Kavya", "Rohit", "Fatima")
+                    or d.get("rev") != c["rev"]
+                ):
+                    abort(409)
+                event(
+                    c,
+                    "system",
+                    f'Fatima assigned {target} · previous owner {c["owner"] or "Unassigned"}',
+                )
+                c.update(status="Human", owner=target, confirm=False)
+            elif op == "note" and c["owner"] == user and c["status"] == "Human":
                 event(c, "system", user + " · " + validtext(d))
             elif c["owner"] == user and c["status"] == "Human":
                 if (
@@ -353,10 +373,11 @@ def detail(cid):
             address=s["address"],
             payment=s.get("payment_mode", "COD"),
             attempt=s["attempt_no"],
-            rev=c["rev"],
             confirm=c["confirm"],
             plan=c["plan"],
             opening=c["opening"],
+            can_resume=not c["jobs"] and not c["issue"].startswith("Payment"),
+            can_close=all(j["done"] for j in c["jobs"]),
             copilot=suggest(c),
             summary=summary(c),
         )

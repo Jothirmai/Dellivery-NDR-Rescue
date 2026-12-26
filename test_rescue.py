@@ -167,3 +167,29 @@ def test_existing_proposal(case):
         courier_remark=agent.dates(agent.today())[-1] + " evening",
     )
     assert agent.new(s)["confirm"]
+
+
+def test_supervisor_assignment_and_privacy(case, monkeypatch, tmp_path):
+    monkeypatch.setattr(tms, "DB", str(tmp_path / "desk.db"))
+    with tms.connect() as db:
+        db.executescript(
+            "create table cases(id text primary key,tenant text,awb text,state text,unique(tenant,awb)); create table muted(tenant text,recipient text,primary key(tenant,recipient));"
+        )
+    monkeypatch.delenv("OPS_PASSWORD", raising=False)
+    cid = app.start(case["shipment"], app.tenant)
+    endpoint = "/api/cases/" + cid
+    client = app.app.test_client()
+
+    def post(op, user, text, rev):
+        return client.post(endpoint, json=dict(op=op, user=user, text=text, rev=rev))
+
+    assert post("customer", "Aisha", "Already paid", 0).json["status"] == "Review"
+    assert post("assign", "Aisha", "Rohit", 1).status_code == 409
+    assert post("assign", "Fatima", "Rohit", 0).status_code == 409
+    assigned = post("assign", "Fatima", "Rohit", 1).json
+    assert assigned["owner"] == "Rohit" and assigned["status"] == "Human"
+    assert "pay again" in assigned["copilot"]["draft"]
+    assert post("note", "Kavya", "Private", 2).status_code == 409
+    assert post("resume", "Rohit", "", 2).status_code == 409
+    assert post("assign", "Fatima", "Aisha", 2).status_code == 200
+    assert post("reply", "Rohit", "Stale message", 3).status_code == 409

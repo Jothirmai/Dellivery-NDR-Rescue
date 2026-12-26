@@ -47,8 +47,21 @@
         ><select id="reason">
           <option>All reasons</option>
         </select>
+        <button
+          id="clear"
+          onclick="
+            resetFilters();
+            applyFilters();
+          "
+          hidden
+        >
+          Clear filters
+        </button>
       </div>
       <section id="workspace">
+        <div id="empty">
+          No matching shipments. Clear filters to see the queue.
+        </div>
         <aside id="queue"></aside>
         <article id="chat"></article>
         <aside id="context"></aside>

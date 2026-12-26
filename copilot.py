@@ -90,8 +90,40 @@ def suggest(c):
     score, key = classify(latest)
     hint = key if score > 0.34 else c["opening"]
     if c["issue"].startswith("Payment"):
-        hint = "handoff"
+        hint = (
+            "verify"
+            if "paid" in latest.lower() or "deducted" in latest.lower()
+            else "handoff"
+        )
+    p = c["plan"]
+    if c["status"] == "Resolved":
+        advice = "Check the acknowledged action in Timeline before arranging any further changes."
+    elif c["status"] in ("Closed", "Muted"):
+        advice = "No more outreach. Keep this conversation closed."
+    elif c["issue"].startswith("Payment"):
+        advice = "Pause collection. Verify payment and recipient details with support before requesting money."
+    elif c["issue"].startswith("Update"):
+        advice = (
+            "Check the TMS timeline for a matching change. Avoid a second submission."
+        )
+    elif c.get("dispute"):
+        advice = "Check the reported attempt with the courier. Ask whether a new slot would help."
+    elif c["issue"] == "No response":
+        advice = (
+            "One reminder already sent. Check shipment eligibility before following up."
+        )
+    elif c["status"] == "Review":
+        advice = "Take over and review the latest message before replying."
+    elif p:
+        advice = "Review the draft against the customer's last message. Confirm only with explicit consent."
+    else:
+        advice = (
+            "Check the latest response and clarify any missing details."
+            if c["owner"]
+            else "Let the assistant collect the customer’s preference."
+        )
     return dict(
+        advice=advice,
         hint=hint,
         meaning=BOOK[hint][0],
         draft=tr(c, hint),

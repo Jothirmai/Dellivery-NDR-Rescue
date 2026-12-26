@@ -54,3 +54,11 @@ The labeled replay uses Wednesday 14 October 2026 IST to avoid Sunday conflicts,
 In simulation mode click **New demo chat**, or append `?try=late`, `?try=addr`, `?try=cod`, `?try=want` or `?try=future` to the root URL. Each opens a fresh synthetic shipment. Reloading the resulting case URL resumes that conversation. The header menu lets you switch language, request human assistance, stop messages or try another demo. The address form keeps the original city. Use fictional data only.
 
 For the browser suite, install Playwright in your test environment and run a separate local simulation with `DB=browser.db PORT=3100 python app.py`. In another terminal run `python tests/browser.py`. Set CHROME to your Chromium executable if it isn't /usr/bin/chromium. The suite creates demo cases and checks all five outcomes, invalid pin correction, language switching, STOP and operator takeover.
+
+### Operations walkthrough
+
+Open the root URL for an operator queue or append `#lead` to start as Fatima. In the simulation the team lead tab switches to Fatima. The team recommends a recipient based on the fewest active cases across three demo operators. Assigning or transferring support work updates the timeline and pauses automation. Select the assignee in the header to work that case. Assignments are guarded against stale revisions. The profile switcher illustrates workflow only and cannot enforce real identities.
+
+Queue cards filter the list. Claim a case to insert a private copilot suggestion, edit a reply, or save an internal note to Timeline. A highlighted customer quote links to its message. Guidance combines case state, the latest message and local phrase matching. The dashboard measures resolution from chat opening to confirmed action. Last activity uses customer activity or chat creation, not an RTO cutoff.
+
+Run `BASE=http://localhost:3200 python tests/desk.py` against a fresh separate demo server on that port with the Playwright prerequisites above. This test claims and transfers an example dispute, checks internal note visibility and verifies mobile navigation. Use a fresh test DB for each run.
