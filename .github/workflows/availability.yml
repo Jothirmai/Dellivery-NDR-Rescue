@@ -1,0 +1,42 @@
+name: Submission availability
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/availability.yml]
+  workflow_dispatch:
+  schedule:
+    # UTC. Offset from the start of the hour to reduce scheduler congestion.
+    - cron: '6,16,26,36,46,56 * 27-31 12 *'
+    - cron: '6,16,26,36,46,56 * * 1 *'
+
+permissions: {}
+concurrency:
+  group: submission-availability
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Check Render, SQLite and evaluation readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GitHub cron has no year field. Never probe beyond the judging period.
+          if [[ "$(date -u +%Y%m%d)" -gt 20270131 ]]; then
+            echo "Submission monitoring finished."
+            exit 0
+          fi
+          base="https://dellivery-ndr-rescue-ik9u.onrender.com"
+          for attempt in 1 2 3; do
+            if curl -fsS --connect-timeout 10 --max-time 90 --write-out 'HTTP %{http_code} in %{time_total}s\n' \
+                 "$base/healthz" -o "$RUNNER_TEMP/health.json" &&
+               jq -e '.ok == true and .evaluation == true and .gemini_configured == true' "$RUNNER_TEMP/health.json" >/dev/null; then
+              echo "Ready on attempt $attempt. SQLite responded, evaluation enabled, Gemini configured." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then sleep 15; fi
+          done
+          echo "::error::Readiness failed three times. Check Render status, workspace hours and configuration."
+          exit 1
