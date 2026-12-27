@@ -12,12 +12,12 @@ def detect(t, old):
         return "ta"
     if re.search("[ऀ-ॿ]", t):
         return "hi"
-    if re.search(r"\b(repu|reypu|repati|ellundi|ivvala|ivala|roju|udayam|madhya+hnam|sa+yanth?ram|cheyandi|cheyyandi|kavali|kaavali|vaddu|vaddhu|pampandi|pampakandi|nenu|avunu|kaadu|ledu|chesanu|chestanu|daggara|raaledu|ravaddu)\b", t, re.I):
+    if re.search(r"\b(repu|reypu|repati|ellundi|ivvala|ivala|roju|udayam|madhya+hnam|sa+yanth?ram|cheyandi|cheyyandi|kavali|kaavali|vaddu|vaddhu|pampandi|pampakandi|pampoddu|podduna|nenu|avunu|kaadu|ledu|chesanu|chestanu|daggara|raaledu|ravaddu)\b", t, re.I):
         return "tenglish"
-    if re.search(r"\b(naalaiku|naalaikku|nalai|naalai|naaliku|inniku|kaalai|maalai|venam|vendam|pannunga|anuppunga|sari|aama)\b", t, re.I):
+    if re.search(r"\b(naalaiku|naalaikku|nalai|naalai|naaliku|inniku|kaalai|maalai|venam|vendam|pannunga|anuppunga|seri|sari|aama)\b", t, re.I):
         return "ta"
     if re.search(
-        r"\b(kal|kl|parson|nhi|bhejna|krdo|kardo|krna|subha|samay|sahi|sham|theek|parso|hai|karo|chahiye|nahi|shaam|subah|galat|bhej|bhai|haan|paas|kya|do toh|yaar|jeeta|batao|bekaar)\b",
+        r"\b(kal|kl|parson|nhi|bhejna|krdo|kardo|krna|subha|samay|sahi|sham|theek|pakka|haanji|parso|hai|karo|chahiye|nahi|shaam|subah|galat|bhej|bhai|haan|paas|kya|do toh|yaar|jeeta|batao|bekaar)\b",
         t,
         re.I,
     ):
