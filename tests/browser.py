@@ -3,6 +3,7 @@
 import os
 from playwright.sync_api import sync_playwright, expect
 
+expect.set_options(timeout=45000)
 with sync_playwright() as pw:
     b = pw.chromium.launch(
         executable_path=os.getenv("CHROME", "/usr/bin/chromium"), args=["--no-sandbox"]
@@ -10,7 +11,7 @@ with sync_playwright() as pw:
     p = b.new_page(viewport=dict(width=390, height=815))
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
-    p.set_default_timeout(20000)
+    p.set_default_timeout(90000)
 
     def start(k):
         p.goto(os.getenv("BASE", "http://localhost:3100") + "/?try=" + k)

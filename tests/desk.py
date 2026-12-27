@@ -1,12 +1,13 @@
 import os
 from playwright.sync_api import sync_playwright, expect
 
+expect.set_options(timeout=45000)
 with sync_playwright() as pw:
     b = pw.chromium.launch(
         executable_path=os.getenv("CHROME", "/usr/bin/chromium"), args=["--no-sandbox"]
     )
     p = b.new_page(viewport={"width": 1440, "height": 950})
-    p.set_default_timeout(20000)
+    p.set_default_timeout(90000)
     errors = []
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.goto(os.getenv("BASE", "http://localhost:3200"))

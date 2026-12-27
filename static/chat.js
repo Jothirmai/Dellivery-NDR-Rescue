@@ -68,11 +68,74 @@ const words = {
   ],
   report: ["Report an issue", "Issue batayein", "शिकायत करें", "புகார் அளிக்கவும்"],
 };
+const teluguLabels = {
+  "morning": [
+    "ఉదయం",
+    "Udayam"
+  ],
+  "afternoon": [
+    "మధ్యాహ్నం",
+    "Madhyahnam"
+  ],
+  "evening": [
+    "సాయంత్రం",
+    "Sayantram"
+  ],
+  "confirm": [
+    "నిర్ధారించండి",
+    "Confirm cheyandi"
+  ],
+  "book": [
+    "డెలివరీ నిర్ధారించండి",
+    "Delivery confirm cheyandi"
+  ],
+  "change": [
+    "మార్పులు చేయండి",
+    "Changes cheyandi"
+  ],
+  "date": [
+    "రోజు, సమయం ఎంచుకోండి",
+    "Date & time select cheyandi"
+  ],
+  "pay": [
+    "ఆన్‌లైన్‌లో చెల్లించండి",
+    "Online pay cheyandi"
+  ],
+  "cod": [
+    "నగదుతో మరో సమయం",
+    "COD tho vere time"
+  ],
+  "address": [
+    "చిరునామా మార్చండి",
+    "Address marchandi"
+  ],
+  "retry": [
+    "మళ్లీ డెలివరీ",
+    "Malli delivery"
+  ],
+  "back": [
+    "తిరిగి పంపండి",
+    "Return cheyandi"
+  ],
+  "unknown": [
+    "నేను ఆర్డర్ చేయలేదు",
+    "Nenu order cheyaledu"
+  ],
+  "help": [
+    "సహాయం కావాలి",
+    "Support kavali"
+  ],
+  "report": [
+    "ఫిర్యాదు చేయండి",
+    "Issue cheppandi"
+  ]
+};
+for (const [key, labels] of Object.entries(teluguLabels)) words[key].push(...labels);
 const w = (k) =>
-  words[k][["en", "hinglish", "hi", "ta"].indexOf(c.lang)] || words[k][0];
+  words[k][["en", "hinglish", "hi", "ta", "te", "tenglish"].indexOf(c.lang)] || words[k][0];
 const dateLabel = (d) =>
   new Date(d + "T12:00:00Z").toLocaleDateString(
-    { hi: "hi-IN", ta: "ta-IN" }[c.lang] || "en-IN",
+    { hi: "hi-IN", ta: "ta-IN", te: "te-IN" }[c.lang] || "en-IN",
     {
       weekday: "short",
       day: "numeric",
@@ -521,8 +584,8 @@ phone.onclick = (e) => {
     language: () =>
       panel(
         "Language",
-        ["English", "Hinglish", "हिन्दी", "தமிழ்"]
-          .map((v, i) => quick(["en", "hinglish", "hi", "ta"][i], v))
+        ["English", "Hinglish", "हिन्दी", "தமிழ்", "తెలుగు", "Telugu-English"]
+          .map((v, i) => quick(["en", "hinglish", "hi", "ta", "te", "tenglish"][i], v))
           .join(""),
       ),
   };

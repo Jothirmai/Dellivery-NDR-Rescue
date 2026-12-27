@@ -433,7 +433,7 @@ def detail(cid):
                 elif op == "reply":
                     message = validtext(d)
                     if re.search(
-                        r"refund|discount|free delivery|रिफंड|रिफ़ंड|छूट|தள்ளுபடி|பணத்தை திரும்ப",
+                        r"refund|discount|free delivery|రిఫండ్|డిస్కౌంట్|రాయితీ|రీఫండ్|रिफंड|रिफ़ंड|छूट|தள்ளுபடி|பணத்தை திரும்ப",
                         message,
                         re.I,
                     ):

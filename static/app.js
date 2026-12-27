@@ -79,6 +79,8 @@ const glyph = (k) =>
 const languages = {
   en: "English",
   ta: "Tamil",
+  te: "Telugu",
+  tenglish: "Telugu-English",
   hi: "Hindi",
   hinglish: "Hinglish",
 };

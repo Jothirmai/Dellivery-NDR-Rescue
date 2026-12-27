@@ -7,7 +7,7 @@ from pathlib import Path
 DEFAULT = {
     "tone": "neutral",
     "actions": ["address", "reattempt", "payment-mode", "rto"],
-    "languages": ["en", "hi", "hinglish", "ta"],
+    "languages": ["en", "hi", "hinglish", "ta", "te", "tenglish"],
 }
 CONFIG = json.loads(Path(__file__).with_name("brands.json").read_text())
 

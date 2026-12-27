@@ -310,3 +310,57 @@ def test_retry_after(monkeypatch):
     monkeypatch.setattr(tms, "throttle", lambda key: None)
     assert tms.TMS("test").check("560038")
     sleep.assert_called_once_with(3)
+
+
+@pytest.mark.parametrize("request_text,lang,offset,slot,approval", [
+    ("Repu evening delivery cheyandi", "tenglish", 1, "evening", "avunu"),
+    ("రేపు ఉదయం", "te", 1, "morning", "అవును"),
+    ("రేపు కాదు, ఎల్లుండి సాయంత్రం", "te", 2, "evening", "సరే"),
+    ("repu kaadu ellundi mrng", "tenglish", 2, "morning", "sare"),
+    ("kl nhi parso shaam", "hinglish", 2, "evening", "confirm krdo"),
+    ("naalaikku kaalai", "ta", 1, "morning", "aama"),
+    ("tmrw evng", "en", 1, "evening", "👍🏽"),
+])
+def test_mixed_booking(case,request_text,lang,offset,slot,approval):
+    turn(case,request_text)
+    assert case["lang"] == lang and case["confirm"] and not case["jobs"]
+    assert case["plan"]["date"] == (DAY + dt.timedelta(days=offset)).isoformat()
+    assert case["plan"]["slot"] == slot
+    assert case["events"][-2]["role"] == "system"
+    assert any(e["text"] == request_text for e in case["events"])
+    turn(case,approval)
+    assert case["outcome"] == "reattempt"
+    turn(case,approval)
+    assert len(case["jobs"]) == 1 and case["status"] == "Resolved"
+
+
+@pytest.mark.parametrize("message", [
+    "messages pampakandi", "సందేశాలు వద్దు", "msg mat bhejo", "msgs venam",
+])
+def test_mixed_stop(case,message):
+    turn(case,"Tomorrow morning")
+    turn(case,message)
+    assert case["status"] == "Muted"
+    assert [j["path"] for j in case["jobs"]] == ["opt-out"]
+
+
+@pytest.mark.parametrize("text",["cancel cheyakandi", "return vaddu", "క్యాన్సిల్ చేయకండి", "cancel pannadhinga"])
+def test_mixed_do_not_return(case,text):
+    turn(case,"return it")
+    turn(case,text)
+    turn(case,"yes")
+    assert not case["jobs"] and not case["plan"].get("rto")
+
+
+def test_telugu_cash_correction(case):
+    turn(case,"pay online tomorrow evening")
+    turn(case,"online vaddu")
+    assert not case["plan"].get("prepaid")
+    turn(case,"avunu")
+    assert case["outcome"] == "reattempt"
+
+
+def test_translation_coverage():
+    from language import BOOK, LANG
+    for values in BOOK.values():
+        assert len(values) == len(LANG) and all(values)

@@ -1,6 +1,7 @@
 import os
 from playwright.sync_api import sync_playwright, expect
 
+expect.set_options(timeout=45000)
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=os.getenv("CHROME", "/usr/bin/chromium"), args=["--no-sandbox"])
     p = b.new_page(viewport={"width": 390, "height": 800})

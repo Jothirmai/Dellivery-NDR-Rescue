@@ -1,6 +1,7 @@
 import re, time, uuid, datetime as dt
 from zoneinfo import ZoneInfo
 from language import *
+from mixed import normalize
 from copilot import classify
 from intelligence import route, policy
 from tms import Uncertain, Rejected, demo_serviceable
@@ -340,7 +341,8 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     )
     if re.search(r"(?i)\b(otp|upi pin|cvv|card number)\b.*\d|(?:\d[ -]?){13,19}", raw):
         raw = "[Sensitive details removed]"
-    x = raw.lower().replace("’", "'")
+    original = raw.lower().replace("’", "'")
+    x = normalize(raw)
     has = lambda pattern: re.search(pattern, x)
     c["last"] = time.time()
     c["rev"] += 1
@@ -359,7 +361,7 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
         "i never ordered this",
         "my address is correct",
     }:
-        c["lang"] = detect(x, c["lang"])
+        c["lang"] = detect(original, c["lang"])
     allowed = policy(c["shipment"]["brand"])["languages"]
     if c["lang"] not in allowed:
         c["lang"] = allowed[0]
@@ -388,7 +390,7 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     if c["status"] in ("Human", "Review", "Closed"):
         return
     if c["status"] == "Resolved":
-        if re.fullmatch(
+        if x == "yes" or re.fullmatch(
             r"yes|ok(ay)?|thanks|confirm( changes| delivery| return)?|haan|ஆம்|हाँ|சரி|हाँ सही है|👍",
             clean,
         ) or any(
@@ -535,7 +537,7 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
                 )
             )
     changed = False
-    if offset is None and has("not today|not tomorrow|kal nahi|कल नहीं|நாளை வேண்டாம்"):
+    if offset is None and has("not today|not tomorrow|tomorrow nahi|today nahi|kal nahi|कल नहीं|நாளை வேண்டாம்"):
         p.pop("date", None)
         return say(c, "day")
     if offset is not None:
@@ -585,7 +587,7 @@ def respond(c, raw, t=None, save=lambda: None, day=None):
     if has(
         r"(?:pin(?:\s*code)?|पिनकोड|பின்கோடு)\s*[:=-]?\s*\d|\b\d{5,7}\b|\b(flat|house|plot)\s*\d|near |landmark[: ]|ke paas|के पास|அருகில்"
     ) or (not changed and (c["events"][-2].get("phrase") == "land")):
-        address(p, c["shipment"], raw)
+        address(p, c["shipment"], "".join(str(int(ch)) if ch.isdecimal() else ch for ch in raw))
         changed = True
     if changed:
         p.pop("rto", None)

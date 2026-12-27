@@ -19,6 +19,21 @@ Render Free may take a minute to wake. Use synthetic data. The desk isolates eac
 
 The public endpoints are for sandbox keys only. Render Free restarts can interrupt conversations and reminders. Reopen the demo from the links above if the session expires.
 
+## Mixed-language chat
+
+Open [a new conversation](https://dellivery-ndr-rescue-ik9u.onrender.com/?try=late). The support menu includes Telugu script and Telugu-English in addition to English, Hindi, Hinglish and Tamil. Common Tanglish spellings use Tamil replies. Intent matching works on a normalized copy. The timeline keeps the original wording subject to sensitive-data redaction.
+
+| Message | Expected behavior |
+|---|---|
+| Repu evening delivery cheyandi | Review tomorrow evening in Telugu-English |
+| రేపు కాదు, ఎల్లుండి సాయంత్రం | Review the day after tomorrow in Telugu |
+| kl nhi parso shaam | Discard tomorrow and review the later evening in Hinglish |
+| naalaikku kaalai | Review tomorrow morning in Tamil |
+| online vaddu | Remove a pending prepaid switch |
+| messages pampakandi | Opt out and suppress future messages |
+
+Sunday and booking-window restrictions still apply. Approve only after reading the summary. These are supported phrases, not universal translation. Browser voice audio remains English. Use synthetic data.
+
 ## Run locally
 
 Use Python 3.12 with time zone data. No credentials needed for the 12 synthetic demo cases.
