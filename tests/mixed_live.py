@@ -1,6 +1,6 @@
 """Exercise synthetic conversations without sending any personal data."""
 import os
-from datetime import date, timedelta, datetime
+from datetime import timedelta, datetime
 from zoneinfo import ZoneInfo
 
 import requests
@@ -20,7 +20,15 @@ for first, slot, approval, lang in samples:
         r = session.post(base + "/api/demo", json={"journey": "late"}, timeout=90)
         r.raise_for_status()
         url = base + "/api/cases/" + r.json()["id"]
-        state = session.get(url, timeout=45).json()
+        # Requests does not make Chromium's secure-cookie exception for
+        # localhost. Limit the exception to this disposable local test jar.
+        if base == "http://localhost:8000":
+            for cookie in session.cookies:
+                if cookie.name == "session":
+                    cookie.secure = False
+        response = session.get(url, timeout=45)
+        response.raise_for_status()
+        state = response.json()
         for step, message in enumerate([first, slot, approval]):
             r = session.post(url, json={"op":"customer", "text":message, "rev":state["rev"]}, timeout=45)
             r.raise_for_status()
