@@ -6,6 +6,22 @@ on:
 permissions:
   contents: read
 jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Replay supplied conversations without publishing customer data
+        run: |
+          curl -fsS --retry 3 --max-time 45 'https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797841775583-dellivery_pack_v1.1.zip' -o "$RUNNER_TEMP/pilot.zip"
+          python evaluate.py "$RUNNER_TEMP/pilot.zip" | tee "$RUNNER_TEMP/results"
+          grep -Fx '300 / 300' "$RUNNER_TEMP/results"
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 12
