@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-A single-process Python pilot with a multilingual conversation engine, web chat, SQLite action journal and live operations desk. [Discovery and success measures](docs/discovery.md).
+A single-process Python pilot with a multilingual conversation engine, web chat, SQLite action journal and live operations desk. [Architecture](ARCHITECTURE.md) · [Discovery and success measures](docs/discovery.md).
 
 ## Review the pilot
 
